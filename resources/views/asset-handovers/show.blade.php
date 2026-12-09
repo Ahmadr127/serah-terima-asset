@@ -123,83 +123,60 @@
     <x-card>
         <x-slot name="title">Detail Perpindahan</x-slot>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-            <div><div class="text-xs text-gray-500">Lokasi pada dokumen</div><div>{{ $h['location'] ?? '—' }}</div></div>
             <div><div class="text-xs text-gray-500">Kondisi</div><div>{{ $h['condition'] ?? '—' }}</div></div>
             <div><div class="text-xs text-gray-500">Status Aset</div><div>{{ $h['asset_status'] ?? '—' }}</div></div>
             <div class="md:col-span-2"><div class="text-xs text-gray-500">Catatan</div><div class="whitespace-pre-line">{{ $h['notes'] ?? '—' }}</div></div>
         </div>
     </x-card>
 
-    {{-- Hasil pemeriksaan kondisi (disimpan lokal di serah-terima-asset). --}}
-    <x-card padding="false">
-        <x-slot name="title">Hasil Pemeriksaan Kondisi</x-slot>
-        <x-slot name="subtitle">Checklist diisi saat serah terima. Data disimpan di aplikasi ini, ditautkan ke dokumen assets_rs.</x-slot>
+    {{-- Tanda tangan pemberi (disimpan lokal, assets_rs tidak punya field TTD). --}}
+    <x-card>
+        <x-slot name="title">Tanda Tangan Pemberi</x-slot>
+        <x-slot name="subtitle">Disimpan di aplikasi ini sebagai berkas PNG, ditautkan ke dokumen assets_rs.</x-slot>
 
-        @if(! $inspection)
-            <div class="px-4 py-6 text-sm text-gray-500">
-                <i class="bi bi-info-circle"></i> Tidak ada hasil pemeriksaan untuk dokumen ini.
+        @if(! $signature)
+            <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-4 text-sm text-gray-500">
+                <i class="bi bi-info-circle"></i> Dokumen ini belum memiliki tanda tangan pemberi.
             </div>
         @else
-            <div class="px-4 py-3 border-b border-gray-100 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
-                <div>
-                    <div class="text-xs text-gray-500">Jenis Barang</div>
-                    <div class="font-semibold">{{ $inspection->item_type_name ?? '—' }}</div>
-                </div>
-                <div>
-                    <div class="text-xs text-gray-500">Template</div>
-                    <div class="font-semibold">{{ $inspection->template_name ?? '—' }}</div>
-                </div>
-                <div>
-                    <div class="text-xs text-gray-500">Diperiksa Oleh</div>
-                    <div class="font-semibold">{{ $inspection->inspector?->name ?? '—' }}</div>
-                    <div class="text-xs text-gray-400">{{ $inspection->inspected_at?->format('d/m/Y H:i') }}</div>
-                </div>
-                <div>
-                    <div class="text-xs text-gray-500">Ringkasan</div>
-                    <div class="flex flex-wrap gap-1 mt-0.5">
-                        <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-emerald-100 text-emerald-800">{{ $inspection->ok_items }} baik</span>
-                        <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-amber-100 text-amber-800">{{ $inspection->damaged_items }} rusak</span>
-                        <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full bg-red-100 text-red-800">{{ $inspection->missing_items }} tidak ada</span>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div class="md:col-span-2 space-y-2">
+                    <div>
+                        <div class="text-xs text-gray-500">Penanda tangan (pemberi / PIC lama)</div>
+                        <div class="font-semibold">{{ $signature->signer_name ?: '—' }}</div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <div class="text-xs text-gray-500">NIP / Username</div>
+                            <div>{{ $signature->signer_nip ?: '—' }}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-500">Unit</div>
+                            <div>{{ $signature->signer_unit ?: '—' }}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-500">Ditandatangani</div>
+                            <div>{{ $signature->signedAtLabel() }}</div>
+                        </div>
+                        <div>
+                            <div class="text-xs text-gray-500">Berkas</div>
+                            <div class="text-xs text-gray-600 font-mono break-all">{{ $signature->file_path }}</div>
+                        </div>
                     </div>
                 </div>
-            </div>
-
-            @if($inspection->hasProblem())
-                <div class="mx-4 mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    Terdapat {{ $inspection->damaged_items + $inspection->missing_items }} butir bermasalah. Tindak lanjuti sesuai prosedur pemeliharaan.
+                <div>
+                    <div class="text-xs text-gray-500 mb-1">Gambar tanda tangan</div>
+                    @if($signature->fileExists())
+                        <div class="rounded-md border border-gray-200 bg-white p-2">
+                            <img src="{{ route('asset-handovers.signature', $h['id']) }}" alt="Tanda tangan pemberi"
+                                 class="w-full h-auto max-h-40 object-contain">
+                        </div>
+                    @else
+                        <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                            Berkas tanda tangan tidak ditemukan di storage.
+                        </div>
+                    @endif
                 </div>
-            @endif
-
-            @if($inspection->notes)
-                <div class="mx-4 mt-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-sm">
-                    <span class="font-semibold">Catatan pemeriksaan:</span>
-                    <span class="whitespace-pre-line">{{ $inspection->notes }}</span>
-                </div>
-            @endif
-
-            <div class="mt-3">
-                <x-table :columns="['Butir Pemeriksaan', 'Kelompok', 'Kondisi', 'Catatan']" empty="Tidak ada butir pemeriksaan.">
-                    @foreach($inspection->items as $item)
-                        <tr class="hover:bg-gray-50">
-                            <td class="px-4 py-2.5 font-medium text-gray-800">{{ $item->item_name }}</td>
-                            <td class="px-4 py-2.5 text-xs text-gray-500">{{ $item->group_label ?? '—' }}</td>
-                            <td class="px-4 py-2.5">
-                                @php
-                                    $badge = match ($item->status) {
-                                        \App\Models\AssetInspection::STATUS_OK => 'bg-emerald-100 text-emerald-800',
-                                        \App\Models\AssetInspection::STATUS_DAMAGED => 'bg-amber-100 text-amber-800',
-                                        default => 'bg-red-100 text-red-800',
-                                    };
-                                @endphp
-                                <span class="inline-flex px-2 py-0.5 text-xs font-semibold rounded-full {{ $badge }}">
-                                    {{ $item->statusLabel() }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-2.5 text-xs text-gray-600">{{ $item->notes ?? '—' }}</td>
-                        </tr>
-                    @endforeach
-                </x-table>
             </div>
         @endif
     </x-card>

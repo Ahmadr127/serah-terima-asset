@@ -2,19 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AssetInspection;
-use App\Models\InspectionItemType;
-use App\Models\InspectionTemplate;
+use App\Models\HandoverSignature;
+use App\Services\HandoverSignatureService;
 use App\Services\Integration\AssetsApiClient;
 use App\Services\Integration\AssetsApiException;
 use App\Services\Integration\DbUserService;
 use App\Services\Integration\InventoryService;
-use App\Services\Inspection\InspectionService;
-use App\Services\Inspection\InspectionTemplateResolver;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Storage;
 
 class AssetHandoverController extends Controller
 {
@@ -22,8 +19,7 @@ class AssetHandoverController extends Controller
         private readonly AssetsApiClient $api,
         private readonly DbUserService $dbUsers,
         private readonly InventoryService $inventory,
-        private readonly InspectionTemplateResolver $resolver,
-        private readonly InspectionService $inspections,
+        private readonly HandoverSignatureService $signatures,
     ) {}
 
     public function index(Request $request)
@@ -86,11 +82,17 @@ class AssetHandoverController extends Controller
             $usersError = $e->getMessage();
         }
 
-        $options = ['locations' => [], 'conditions' => [], 'statuses' => []];
+        // Lokasi tidak lagi diinput di form (mengikuti lokasi master aset),
+        // jadi hanya kondisi & status yang dibutuhkan dari assets_rs.
+        $options = ['conditions' => [], 'statuses' => []];
         $optionsError = null;
         try {
             $opt = $this->api->handoverOptions();
-            $options = $opt['data'] ?? $options;
+            $data = $opt['data'] ?? [];
+            $options = [
+                'conditions' => $data['conditions'] ?? [],
+                'statuses' => $data['statuses'] ?? [],
+            ];
         } catch (\Throwable $e) {
             $optionsError = $e->getMessage();
         }
@@ -118,35 +120,9 @@ class AssetHandoverController extends Controller
             }
         }
 
-        // ---- Template pemeriksaan (otomatis dari jenis barang aset) ----
-        $itemTypes = InspectionItemType::query()
-            ->where('is_active', true)
-            ->withCount(['templates' => fn ($q) => $q->where('is_active', true)])
-            ->orderBy('sort_order')
-            ->orderBy('name')
-            ->get()
-            ->filter(fn (InspectionItemType $type) => $type->templates_count > 0)
-            ->values();
-
-        $resolution = $asset ? $this->resolver->resolveForAsset($asset) : null;
-
-        // Petugas boleh mengganti jenis barang; pilihannya dikirim lewat query
-        // string sehingga checklist dirender ulang di server (tanpa AJAX).
-        $requestedTypeId = $request->integer('inspection_item_type_id');
-        $selectedTypeId = $requestedTypeId > 0
-            ? $requestedTypeId
-            : $resolution['item_type']?->id ?? null;
-
-        $selectedItemType = $selectedTypeId
-            ? $itemTypes->firstWhere('id', $selectedTypeId)
-            : null;
-
-        $inspectionTemplate = $selectedItemType ? $this->resolver->templateFor($selectedItemType->id) : null;
-
         return view('asset-handovers.create', compact(
             'users', 'usersError', 'options', 'optionsError',
-            'asset', 'assetError', 'assetSearch', 'assetResults', 'assetSearchError',
-            'itemTypes', 'selectedItemType', 'inspectionTemplate', 'resolution'
+            'asset', 'assetError', 'assetSearch', 'assetResults', 'assetSearchError'
         ));
     }
 
@@ -156,39 +132,27 @@ class AssetHandoverController extends Controller
             'external_id' => ['required', 'integer', 'min:1'],
             'to_user_id' => ['required', 'integer', 'min:1'],
             'handover_date' => ['required', 'date'],
-            'location_id' => ['nullable', 'integer'],
             'condition_id' => ['nullable', 'integer'],
             'status_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-
-            // Pemeriksaan kondisi (disimpan lokal, bukan ke assets_rs).
-            'inspection_template_id' => ['nullable', 'integer', Rule::exists('inspection_templates', 'id')],
-            'inspection_statuses' => ['nullable', 'array'],
-            'inspection_statuses.*' => ['nullable', Rule::in(array_keys(AssetInspection::STATUSES))],
-            'inspection_notes' => ['nullable', 'array'],
-            'inspection_notes.*' => ['nullable', 'string', 'max:255'],
-            'inspection_notes_general' => ['nullable', 'string', 'max:2000'],
+            // TTD pemberi dari kanvas tablet (data URL PNG).
+            'signature_data' => ['required', 'string', 'max:2000000'],
         ], [
             'external_id.required' => 'Pilih aset terlebih dahulu.',
             'to_user_id.required' => 'Pilih PIC penerima.',
+            'signature_data.required' => 'Tanda tangan pemberi wajib diisi.',
         ]);
 
         $payload = [
             'to_user_id' => (int) $data['to_user_id'],
             'handover_date' => $data['handover_date'],
-            'location_id' => $data['location_id'] ?? null,
+            // Lokasi tidak diinput: assets_rs memakai lokasi master aset.
+            'location_id' => null,
             'condition_id' => $data['condition_id'] ?? null,
             'status_id' => $data['status_id'] ?? null,
             'notes' => $data['notes'] ?? null,
         ];
-
-        // Template pemeriksaan (opsional). Checklist boleh dikosongkan, jadi tidak
-        // ada validasi butir wajib sebelum handover dibuat.
-        $inspectionTemplate = null;
-        if (! empty($data['inspection_template_id'])) {
-            $inspectionTemplate = InspectionTemplate::query()->find($data['inspection_template_id']);
-        }
 
         try {
             $response = $this->api->createHandover(
@@ -218,21 +182,19 @@ class AssetHandoverController extends Controller
             // best effort
         }
 
-        // Simpan hasil pemeriksaan. Handover sudah tersimpan di assets_rs, jadi
+        // Simpan TTD pemberi. Dokumen sudah tersimpan di assets_rs, jadi
         // kegagalan di sini TIDAK membatalkan dokumen — hanya diberi peringatan.
-        $inspectionWarning = null;
-        if ($handoverId && $inspectionTemplate) {
+        $signatureWarning = null;
+        if ($handoverId) {
             try {
-                $this->inspections->save(
+                $this->signatures->save(
                     (int) $handoverId,
-                    (int) $data['external_id'],
-                    $inspectionTemplate,
-                    $data['inspection_statuses'] ?? [],
-                    $data['inspection_notes'] ?? [],
-                    $data['inspection_notes_general'] ?? null,
+                    $data['signature_data'],
+                    $this->signerFromHandover($handover, (int) $data['external_id']),
+                    Auth::id()
                 );
             } catch (\Throwable $e) {
-                $inspectionWarning = 'Dokumen tersimpan, tetapi hasil pemeriksaan gagal disimpan: '.$e->getMessage();
+                $signatureWarning = 'Dokumen tersimpan, tetapi tanda tangan gagal disimpan: '.$e->getMessage();
             }
         }
 
@@ -242,9 +204,28 @@ class AssetHandoverController extends Controller
             ? redirect()->route('asset-handovers.show', $handoverId)
             : redirect()->route('asset-handovers.index');
 
-        return $inspectionWarning
-            ? $redirect->with('success', $message)->with('warning', $inspectionWarning)
+        return $signatureWarning
+            ? $redirect->with('success', $message)->with('warning', $signatureWarning)
             : $redirect->with('success', $message);
+    }
+
+    /**
+     * Data penanda tangan (pemberi = PIC lama) dari respons assets_rs.
+     *
+     * @param  array<string, mixed>  $handover
+     * @return array<string, mixed>
+     */
+    private function signerFromHandover(array $handover, int $assetExternalId): array
+    {
+        $from = $handover['from'] ?? [];
+
+        return [
+            'asset_external_id' => $assetExternalId,
+            'signer_user_id' => $from['user_id'] ?? $from['id'] ?? null,
+            'signer_name' => (string) ($from['nama'] ?? ''),
+            'signer_nip' => $from['nip'] ?? null,
+            'signer_unit' => $from['unit'] ?? null,
+        ];
     }
 
     public function show(int $handover)
@@ -256,12 +237,26 @@ class AssetHandoverController extends Controller
             abort($e->status >= 400 && $e->status < 500 ? $e->status : 502, $e->getMessage());
         }
 
-        $inspection = $this->inspections->findByHandover($handover);
-
         return view('asset-handovers.show', [
             'handover' => $data,
-            'inspection' => $inspection,
+            'signature' => $this->signatures->findByHandover($handover),
         ]);
+    }
+
+    /** Tampilkan berkas PNG tanda tangan (privat, hanya untuk user terautentikasi). */
+    public function signature(int $handover)
+    {
+        $signature = $this->signatures->findByHandover($handover);
+
+        if (! $signature || ! $signature->fileExists()) {
+            abort(404, 'Tanda tangan tidak ditemukan.');
+        }
+
+        return Storage::disk(HandoverSignature::DISK)->response(
+            $signature->file_path,
+            null,
+            ['Cache-Control' => 'private, max-age=300']
+        );
     }
 
     public function attachment(int $handover)

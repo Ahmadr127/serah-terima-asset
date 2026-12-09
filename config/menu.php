@@ -87,13 +87,6 @@ return [
                 'route_pattern' => 'roles.*',
                 'permission' => 'manage_roles',
             ],
-            [
-                'label' => 'Template Pemeriksaan',
-                'icon' => 'bi-list-check',
-                'route' => 'inspection-templates.index',
-                'route_pattern' => 'inspection-*',
-                'permission' => 'manage_inspection_templates',
-            ],
         ],
     ],
     [

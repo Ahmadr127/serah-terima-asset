@@ -9,8 +9,6 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AssetHandoverController;
 use App\Http\Controllers\DirectoryUserController;
-use App\Http\Controllers\InspectionItemTypeController;
-use App\Http\Controllers\InspectionTemplateController;
 use App\Http\Controllers\UnitDirectoryController;
 
 /*
@@ -65,6 +63,8 @@ Route::middleware('auth')->group(function () {
         Route::post('asset-handovers', [AssetHandoverController::class, 'store'])->name('asset-handovers.store');
         Route::get('asset-handovers/{handover}', [AssetHandoverController::class, 'show'])->name('asset-handovers.show')->whereNumber('handover');
         Route::get('asset-handovers/{handover}/attachment', [AssetHandoverController::class, 'attachment'])->name('asset-handovers.attachment')->whereNumber('handover');
+        // TTD pemberi disimpan lokal (assets_rs tidak punya field TTD).
+        Route::get('asset-handovers/{handover}/signature', [AssetHandoverController::class, 'signature'])->name('asset-handovers.signature')->whereNumber('handover');
     });
 
     // Role Management routes
@@ -74,13 +74,6 @@ Route::middleware('auth')->group(function () {
 
     // Permission Management routes
     // Dihapus: permission dikelola lewat matriks di halaman Roles.
-
-    // Template pemeriksaan aset (checklist kondisi per jenis barang).
-    // Hasil pemeriksaan disimpan lokal, ditautkan ke handover assets_rs.
-    Route::middleware('permission:manage_inspection_templates')->group(function () {
-        Route::resource('inspection-templates', InspectionTemplateController::class)->except(['show']);
-        Route::resource('inspection-item-types', InspectionItemTypeController::class)->except(['show']);
-    });
 
     // Asset master (read-only, sumber: assets_rs API + snapshot lokal)
     Route::middleware('permission:view_assets')->group(function () {

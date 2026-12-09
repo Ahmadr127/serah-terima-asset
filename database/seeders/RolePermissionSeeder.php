@@ -24,7 +24,6 @@ class RolePermissionSeeder extends Seeder
             ['name' => 'view_assets', 'display_name' => 'Lihat Aset', 'description' => 'Melihat daftar aset dari assets_rs'],
             ['name' => 'view_directory', 'display_name' => 'Lihat Direktori', 'description' => 'Melihat daftar pengguna dan unit dari db_user'],
             ['name' => 'manage_handovers', 'display_name' => 'Kelola Serah Terima Aset', 'description' => 'Membuat dan melihat dokumen serah terima aset'],
-            ['name' => 'manage_inspection_templates', 'display_name' => 'Kelola Template Pemeriksaan', 'description' => 'Mengelola jenis barang & template checklist pemeriksaan aset'],
         ];
 
         foreach ($permissions as $permission) {

@@ -20,7 +20,6 @@ class DatabaseSeeder extends Seeder
     {
         $this->call([
             RolePermissionSeeder::class,
-            InspectionTemplateSeeder::class,
         ]);
 
         $adminRole = Role::where('name', 'admin')->first();

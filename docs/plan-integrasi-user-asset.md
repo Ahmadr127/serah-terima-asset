@@ -130,14 +130,17 @@ Catatan penting: master aset tetap di `assets_rs`; tabel `assets` lokal adalah c
 
 **Baru (Fase 6–8, sudah terealisasi):**
 - `app/Http/Controllers/UnitDirectoryController.php` (halaman `/units` berpaginasi)
-- `app/Http/Controllers/InspectionItemTypeController.php`, `InspectionTemplateController.php`
-- `app/Http/Requests/Inspection/{ItemTypeRequest,TemplateRequest}.php`
-- `app/Models/{InspectionItemType,InspectionTemplate,InspectionTemplateItem,AssetInspection,AssetInspectionItem}.php`
-- `app/Services/Inspection/{InspectionTemplateResolver,InspectionService}.php`
-- `database/migrations/2026_12_10_000004_create_inspection_tables.php`
-- `database/seeders/InspectionTemplateSeeder.php` (13 jenis barang / 13 template / 93 butir)
-- view `inspection-templates/*`, `inspection-item-types/*`,
-  `asset-handovers/partials/inspection.blade.php`, `roles/create.blade.php`, `roles/edit.blade.php`
+- `app/Models/HandoverSignature.php` (TTD pemberi)
+- `app/Services/HandoverSignatureService.php` (decode PNG → storage privat + baris tabel)
+- `database/migrations/2026_12_10_000006_drop_inspection_module.php` (hapus modul pemeriksaan)
+- `database/migrations/2026_12_10_000007_create_handover_signatures_table.php`
+- view `roles/create.blade.php`, `roles/edit.blade.php`; panel TTD di
+  `asset-handovers/create.blade.php` + kartu TTD di `asset-handovers/show.blade.php`
+
+**Dihapus (Fase 8 — modul pemeriksaan dibatalkan):**
+- `InspectionItemTypeController`, `InspectionTemplateController`, `Requests/Inspection/*`,
+  model `Inspection*`/`AssetInspection*`, `Services/Inspection/*`,
+  `InspectionTemplateSeeder`, view `inspection-*` + `asset-handovers/partials/inspection`
 
 **Diubah:**
 - `config/database.php` (koneksi `db_user`)
@@ -146,9 +149,10 @@ Catatan penting: master aset tetap di `assets_rs`; tabel `assets` lokal adalah c
 - `app/Http/Controllers/AuthController.php` (login db_user)
 - `app/Models/User.php` (fillable/casts/relasi sesuai pemetaan db_user)
 - `app/Http/Controllers/RoleController.php` (CRUD role biasa, `togglePermission()` dihapus)
-- `app/Http/Controllers/AssetHandoverController.php` (resolve template, validasi + simpan
-  pemeriksaan, paginator dari `meta` API)
-- `routes/web.php`, `config/menu.php`, permission seeder/policy (sesuai fitur)
+- `app/Http/Controllers/AssetHandoverController.php` (simpan TTD pemberi, tanpa field
+  Lokasi & checklist, paginator dari `meta` API)
+- `routes/web.php` (route `asset-handovers.signature`), `config/menu.php` (menu pemeriksaan
+  dihapus), permission seeder (7 permission)
 
 **Jangan diubah:** skema/database `db_user`; data master `assets_rs` (kecuali fase yang memang menyepakati write).
 
@@ -177,8 +181,10 @@ Catatan penting: master aset tetap di `assets_rs`; tabel `assets` lokal adalah c
   matriks/modal/AJAX toggle.
 - [x] Semua halaman daftar memakai komponen `x-table` berpaginasi (`per_page` dinamis
   5/10/25/50/100 + info “Menampilkan x–y dari n data”).
-- [x] Template pemeriksaan ter-trigger otomatis dari jenis barang aset, dipakai saat
-  penginputan serah terima, hasilnya tersimpan lokal dan tampil di detail handover.
+- [x] Form serah terima memakai TTD pemberi di tablet (PNG di storage + tabel lokal),
+  Unit PIC penerima terisi otomatis read-only, dan tanpa field Lokasi.
+- [x] Modul pemeriksaan (checklist kondisi) dihapus total: 5 tabel, controller, model,
+  service, seeder, view, 1 menu, dan permission `manage_inspection_templates`.
 
 ### Catatan implementasi (final)
 
@@ -288,152 +294,98 @@ Catatan teknis:
 berfungsi, nomor halaman, dan info “Menampilkan x–y dari n data”; tidak ada lagi
 tabel daftar manual.
 
-## 7C. Fase 8 — Template pemeriksaan aset (ter-trigger per jenis barang)
-
-### Latar belakang
-
-- `assets_rs` hanya punya **7 tipe aset besar** (`F/A PERALATAN KOMPUTER`,
-  `F/A PERALATAN MEDIS`, dst.) sehingga tidak bisa membedakan laptop vs PC vs printer.
-- API handover `assets_rs` hanya menerima `to_user_id`, `handover_date`, `location_id`,
-  `condition_id`, `status_id`, `notes`, `attachment` — **tidak ada field pemeriksaan**.
+## 7C. Fase 8 — Tanda tangan pemberi, Unit auto-fill, dan pembatalan modul pemeriksaan
 
 ### Keputusan (disetujui user)
 
-1. **Hasil pemeriksaan disimpan lokal** di DB `serah-terima-asset`, ditautkan ke
-   `handover_external_id` (id handover di assets_rs). `assets_rs` **tidak diubah**.
-2. **Trigger = master jenis barang + keyword matching**. Petugas tetap bisa mengganti
-   jenis barang/template secara manual bila tebakan otomatis salah.
-3. **Dikelola di menu Pengaturan** dengan permission baru `manage_inspection_templates`.
+1. **Modul pemeriksaan dihapus total.** Tidak ada lagi checklist kondisi saat serah terima.
+2. **TTD hanya pemberi** (PIC lama), digambar di tablet pada form serah terima.
+3. **TTD disimpan sebagai berkas PNG** di storage lokal + baris tabel lokal yang ditautkan
+   ke `handover_external_id`. `assets_rs` tidak diubah (API-nya tidak punya field TTD).
+4. **Input Unit auto-fill read-only** dari unit PIC penerima (`db_user.users.unit_id`).
+5. **Field Lokasi dihapus** dari form pengajuan serah terima.
 
-### Skema (migrasi `2026_12_10_000004_create_inspection_tables.php` — sudah dijalankan)
+### 7C.1 Penghapusan modul pemeriksaan
 
-| Tabel | Isi |
+Migrasi `2026_12_10_000006_drop_inspection_module.php` men-drop 5 tabel
+(`asset_inspection_items`, `asset_inspections`, `inspection_template_items`,
+`inspection_templates`, `inspection_item_types`) dan menghapus permission
+`manage_inspection_templates` (baris `role_permission` ikut terhapus via
+`ON DELETE CASCADE`). `down()` membangun ulang struktur tabel (tanpa data isi) agar
+migrasi tetap bisa di-rollback.
+
+Yang dihapus dari kode:
+
+| Bagian | File |
 |---|---|
-| `inspection_item_types` | master **jenis barang** (laptop, desktop pc, printer, monitor, UPS, …) + `keywords` (jsonb) untuk pencocokan |
-| `inspection_templates` | template milik satu jenis barang (unik `item_type_id` + `code`) |
-| `inspection_template_items` | butir pemeriksaan: `group_label`, `code`, `name`, `hint`, `sort_order`, `is_required`, `is_active` |
-| `asset_inspections` | hasil per handover (unik `handover_external_id`), snapshot `item_type_name`/`template_name`, hitungan baik/rusak/tidak ada, `inspected_by`, `inspected_at` |
-| `asset_inspection_items` | baris hasil (salinan `item_code`/`item_name` agar riwayat tetap utuh) |
+| Controller | `InspectionItemTypeController`, `InspectionTemplateController` |
+| Form Request | `app/Http/Requests/Inspection/*` |
+| Model | `AssetInspection`, `AssetInspectionItem`, `InspectionItemType`, `InspectionTemplate`, `InspectionTemplateItem` |
+| Service | `app/Services/Inspection/*` (resolver + service) |
+| Seeder | `InspectionTemplateSeeder` (juga dilepas dari `DatabaseSeeder`) |
+| View | `inspection-templates/*`, `inspection-item-types/*`, `asset-handovers/partials/inspection.blade.php` |
+| Route | resource `inspection-templates` & `inspection-item-types` |
+| Menu | item **Template Pemeriksaan** di `config/menu.php` |
+| Permission | `manage_inspection_templates` (`RolePermissionSeeder` + DB) |
+| Form & detail | checklist pemeriksaan di `asset-handovers/create` dan kartu **Hasil Pemeriksaan Kondisi** di `asset-handovers/show` |
 
-Status butir: `baik` | `rusak` | `tidak_ada` (`AssetInspection::STATUSES`).
+Menu sidebar final (8 link, tanpa dropdown): **Dashboard** | **Data Aset**, **Serah Terima
+Aset** | **Pengguna**, **Unit** | **Akses Pengguna**, **Roles** | **Audit Log**.
+Permission aktif tinggal **7**: `view_activity_logs`, `manage_handovers`, `manage_roles`,
+`view_dashboard`, `manage_users`, `view_assets`, `view_directory`.
 
-### Komponen kode
+### 7C.2 Skema tanda tangan
 
-- `app/Models/InspectionItemType.php` — `normalizedKeywords()`, `activeTemplate()`.
-- `app/Models/InspectionTemplate.php` — `activeItems()`, `groupedItems()`.
-- `app/Models/InspectionTemplateItem.php` — konstanta `GROUPS`.
-- `app/Models/AssetInspection.php` / `AssetInspectionItem.php` — `summary()`, `hasProblem()`.
-- `app/Services/Inspection/InspectionTemplateResolver.php` — pencocokan berlapis:
-  nama aset (bobot 3) → tipe (2) → brand (1); di dalam lapisan, **posisi kemunculan
-  paling awal** menang, lalu kata kunci terpanjang. Contoh: `PC (Monitor dan CPU) untuk
-  pelayanan vaksin` → *Desktop PC*, bukan *Monitor*.
-- `app/Services/Inspection/InspectionService.php` — `save()` (updateOrCreate per handover,
-  ganti baris lama dalam transaksi, hitung ringkasan), `findByHandover()`,
-  `statusMapFor()`, `assertRequiredFilled()`.
+Migrasi `2026_12_10_000007_create_handover_signatures_table.php`:
 
-### Alur pemakaian saat serah terima
-
-1. Petugas membuka **Buat Serah Terima** dan memilih aset dari `assets_rs`.
-2. `InspectionTemplateResolver::resolveForAsset()` mencocokkan nama/tipe/brand aset ke
-   master jenis barang → memilih template aktif pertama.
-3. Form menampilkan **checklist pemeriksaan** (dikelompokkan per `group_label`), tiap
-   butir punya pilihan Baik/Rusak/Tidak Ada + catatan; jenis barang bisa diganti manual
-   (dropdown) dan checklist dimuat ulang.
-4. Saat submit: handover dibuat **lebih dulu** ke `assets_rs`. Bila sukses,
-   `InspectionService::save()` menyimpan hasil dengan `handover_external_id` dari respons.
-   Bila penyimpanan pemeriksaan gagal, handover tetap ada dan pengguna diberi peringatan
-   (bukan rollback lintas sistem).
-5. Halaman **Detail Serah Terima** menampilkan ringkasan + daftar butir pemeriksaan.
-
-### Rencana item seeder (contoh)
-
-| Jenis barang | Contoh butir |
+| Kolom | Keterangan |
 |---|---|
-| Laptop | engsel, baterai, keyboard, layar, charger/adapter, fan, port USB, body/casing, webcam |
-| Desktop PC | monitor, keyboard, mouse, CPU, RAM, HDD/SSD, PSU, kabel power, jaringan |
-| Printer | head/cartridge, roller, hasil cetak, kabel, tray, scanner (bila multifungsi) |
-| Monitor | panel/layar, tombol, port, kabel, stand, dead pixel |
-| UPS | baterai, indikator, bunyi alarm, stopkontak, kabel |
-| Scanner | kaca/ADF, roller, hasil scan, kabel, driver |
-| Proyektor | lampu, lensa, remote, kabel, kipas |
-| AC | unit indoor/outdoor, remote, filter, drainase, suhu |
-| Kendaraan | STNK, ban, rem, lampu, AC, body |
-| Peralatan medis | kalibrasi, kelengkapan, daya, fisik, fungsi |
+| `handover_external_id` (unik) | id dokumen serah terima di `assets_rs` |
+| `asset_external_id` | id aset di `assets_rs` |
+| `signer_role` | `pemberi` (satu-satunya peran saat ini) |
+| `signer_user_id` | id user di **db_user** (bukan FK lintas database) |
+| `signer_name`, `signer_nip`, `signer_unit` | snapshot pemberi dari respons `assets_rs` (`from`) |
+| `file_path` | path relatif di disk privat `local` (`signatures/serah-terima/...png`) |
+| `mime_type`, `file_size` | metadata berkas |
+| `signed_at` | waktu penandatanganan |
+| `created_by` | profil akses lokal yang menyimpan (bukan penanda tangan) |
 
-### Menu & permission
+Komponen kode:
 
-- Menu baru **Template Pemeriksaan** di grup **Pengaturan** (`config/menu.php`,
-  `route` = `inspection-templates.index`, `permission` = `manage_inspection_templates`).
-- Permission baru `manage_inspection_templates` di `RolePermissionSeeder`
-  (admin: ya; role `user`: tidak — user hanya mengisi checklist saat serah terima).
+- `app/Models/HandoverSignature.php` — konstanta `ROLE_GIVER`, `DISK = 'local'`,
+  `fileExists()`, `signedAtLabel()`.
+- `app/Services/HandoverSignatureService.php` — `save()` (decode data URL PNG → validasi
+  header PNG + batas 1 MB → tulis berkas → simpan baris; berkas lama dihapus saat
+  penandatanganan ulang), `findByHandover()`, `forget()`, `isFilled()`.
+- `AssetHandoverController::signature()` + route `asset-handovers.signature` — menyajikan
+  PNG dari disk privat hanya untuk user terautentikasi.
 
-**Acceptance:** template bisa dibuat/diubah/dihapus lewat UI; checklist muncul otomatis
-sesuai jenis barang aset yang dipilih; hasil tersimpan lokal dan tampil di detail
-serah terima; `assets_rs` tidak menerima field/tabel baru.
+### 7C.3 Alur pemakaian
 
-### Status implementasi Fase 6–8 (selesai & terverifikasi)
+1. Petugas membuka **Buat Serah Terima**, memilih aset, lalu memilih **PIC Penerima**.
+2. Field **Unit PIC Penerima** terisi otomatis (read-only) dari `data-unit`/`data-unit-code`
+   pada `<option>` PIC penerima — sumbernya `db_user.users.unit_id` → `units.nama_unit`.
+3. Pemberi menandatangani di kanvas tablet (pointer events, `touch-action: none`, skala
+   koordinat mengikuti ukuran tampilan). Tombol **Hapus** mengosongkan kanvas.
+4. Submit: kanvas di-encode `canvas.toDataURL('image/png')` ke hidden input
+   `signature_data`; form tidak terkirim bila kanvas masih kosong (validasi klien) dan
+   server juga menolak (`signature_data` required).
+5. `AssetHandoverController::store()` membuat handover di `assets_rs` **lebih dulu**, lalu
+   menyimpan TTD. Bila penyimpanan TTD gagal, dokumen tetap ada dan pengguna mendapat
+   `session('warning')` — tidak ada rollback lintas sistem.
+6. Halaman **Detail Serah Terima** menampilkan kartu **Tanda Tangan Pemberi** (nama, NIP,
+   unit, waktu, path berkas, dan gambar PNG).
 
-**Fase 6 — Role CRUD**
+Field **Lokasi** dihapus dari form; payload ke `assets_rs` mengirim `location_id = null`
+sehingga lokasi mengikuti master aset di `assets_rs`. Field **Kondisi** & **Status Aset**
+tetap ada (opsional).
 
-- `RoleController`: `index()` tidak lagi mengirim `permissions`; `create()`/`edit()`
-  mengirim permission urut `display_name`; `togglePermission()` + route toggle dihapus.
-- `update()` memaksa `permissions` = `$request->input('permissions', [])` karena browser
-  tidak mengirim array kosong saat semua checkbox dilepas (tanpa ini, permission lama
-  tetap menempel).
-- View: `roles/index` (stats + `x-table`), `roles/create`, `roles/edit` (checkbox
-  `permissions[]`, tombol “Pilih semua”/“Kosongkan”, footer Batal + Simpan).
-- Uji: create role + 2 permission → OK; edit mengosongkan → 0 permission; pilih ulang → 2;
-  hapus role terpakai → ditolak; hapus role bebas → terhapus.
-
-**Fase 7 — Tabel berpaginasi**
-
-Semua daftar kini memakai `x-table` (`columns`/`pagination`/`perPage`), termasuk pemilih
-`per_page` dinamis dan info “Menampilkan x–y dari n data”:
-
-| Halaman | Sumber | Catatan |
-|---|---|---|
-| `/roles` | Eloquent | `paginate()` dari `RoleService` |
-| `/users` | Eloquent | `UserService::getUsers()` |
-| `/units` | `db_user.units` | `UnitDirectoryController` menyusun `LengthAwarePaginator` manual (slice + `per_page` tervalidasi 5/10/25/50/100) |
-| `/assets` | API/lokal | paginator dari `InventoryService::list()` |
-| `/asset-handovers` | API assets_rs | `LengthAwarePaginator` dibentuk dari `meta` respons API |
-| `/directory-users` | `db_user.users` | `DbUserService::list()` |
-| `/inspection-templates`, `/inspection-item-types` | Eloquent | CRUD baru |
-
-Tabel non-daftar (butir pemeriksaan di detail handover, diff audit log, hasil pencarian
-aset di form serah terima) juga memakai `x-table` tanpa paginasi agar tampilan seragam.
-
-Verifikasi paginasi: `/units?per_page=5` → “1–5 dari 55”, `/assets` → “dari 3826”,
-`/directory-users` → “dari 332”, `/roles`, `/users`, `/asset-handovers`,
-`/inspection-templates` semuanya menampilkan kontrol per_page.
-
-**Fase 8 — Template pemeriksaan**
-
-- Migrasi `2026_12_10_000004_create_inspection_tables.php` sudah dijalankan (5 tabel).
-- `InspectionTemplateSeeder`: **13 jenis barang, 13 template, 93 butir** — laptop,
-  desktop pc, printer, monitor, scanner, proyektor, UPS, perangkat jaringan, CCTV, tablet,
-  AC, kendaraan, peralatan medis. Idempoten (`updateOrCreate`); diuji 2× tanpa duplikat.
-- `InspectionTemplateResolver` memakai pencocokan berlapis + **word boundary untuk kata
-  kunci ≤4 huruf**, sehingga `Vacuum Cleaner`/`Packing Kayu` tidak lagi salah dikenali
-  sebagai AC/PC. Contoh hasil uji: `PC (Monitor dan CPU) …` → Desktop PC (bukan Monitor),
-  `Baterai Laptop …` → Laptop, `Ipad Direksi` → Tablet, `USG 4D` → Peralatan Medis,
-  `Meja Rapat` → tidak cocok (petugas memilih manual).
-- Form serah terima: bagian **Pemeriksaan Kondisi Aset** (`asset-handovers/partials/inspection`)
-  menampilkan jenis barang terpilih + kata kunci pemicu, dropdown penggantian jenis barang
-  (reload via query `inspection_item_type_id`), checklist dikelompokkan per `group_label`
-  dengan radio Baik/Rusak/Tidak Ada + catatan per butir + catatan keseluruhan.
-- `AssetHandoverController::store()`: checklist wajib divalidasi **sebelum** handover
-  dibuat (agar tidak ada dokumen setengah jadi di assets_rs), lalu handover dibuat, lalu
-  `InspectionService::save()` dipanggil. Bila penyimpanan pemeriksaan gagal, handover tetap
-  ada dan pengguna mendapat `session('warning')`.
-- Detail serah terima menampilkan ringkasan (baik/rusak/tidak ada), pemeriksa, catatan, dan
-  daftar butir.
-- Menu **Template Pemeriksaan** (grup Pengaturan) + permission
-  `manage_inspection_templates` (admin: ya, role `user`: tidak). Sidebar tetap 9 link
-  tanpa dropdown (`sidebar-btn=0`, `sidebar-submenu=0`).
-- Uji end-to-end dengan `Http::fake`: handover id 555 → 11 baik / 1 rusak / 0 tidak ada,
-  catatan butir & catatan umum tersimpan, tampil di halaman detail. Jalur gagal diuji:
-  handover tetap dibuat + `warning` berisi alasan.
+**Acceptance terverifikasi:** form tanpa field Lokasi & tanpa checklist; unit terisi
+otomatis (333 `<option>` membawa `data-unit`); submit tanpa TTD ditolak dengan pesan
+“Tanda tangan pemberi wajib diisi.” dan tidak ada baris tersimpan; submit dengan TTD
+menghasilkan baris `handover_signatures` + berkas PNG; halaman detail & endpoint
+`/asset-handovers/{id}/signature` mengembalikan `image/png`; penandatanganan ulang
+menimpa berkas lama tanpa menambah baris; data non-PNG ditolak.
 
 ## 8. Referensi cepat (file asset_it untuk ditiru)
 
@@ -455,26 +407,30 @@ Verifikasi paginasi: `/units?per_page=5` → “1–5 dari 55”, `/assets` → 
 Perintah yang perlu dijalankan saat deploy/refresh:
 
 ```bash
-php artisan migrate                 # termasuk 2026_12_10_000004_create_inspection_tables
-php artisan db:seed --class=RolePermissionSeeder      # 8 permission (termasuk manage_inspection_templates)
-php artisan db:seed --class=InspectionTemplateSeeder  # 13 jenis barang / 13 template / 93 butir (idempoten)
+php artisan migrate                 # termasuk 2026_12_10_000006_drop_inspection_module
+                                    # dan 2026_12_10_000007_create_handover_signatures_table
+php artisan db:seed --class=RolePermissionSeeder      # 7 permission (tanpa manage_inspection_templates)
 php artisan db-user:sync-units      # sinkron mirror organization_units dari db_user.units
 ```
 
-`DatabaseSeeder` sudah memanggil `RolePermissionSeeder` + `InspectionTemplateSeeder`, jadi
-`php artisan migrate:fresh --seed` di DB kosong menghasilkan 13 jenis/13 template/93 butir,
-8 permission, 2 role, tanpa duplikat (sudah diuji di DB sementara).
+`DatabaseSeeder` hanya memanggil `RolePermissionSeeder` (seeder template pemeriksaan sudah
+dihapus), jadi `php artisan migrate:fresh --seed` di DB kosong menghasilkan 7 permission,
+2 role, 1 profil akses admin, tabel `handover_signatures`, dan **tanpa** tabel `inspection_*`
+(sudah diuji di DB sementara `starter_smoke4`).
 
 Hal yang **tidak** berubah pada sistem lain:
 
 - `db_user`: tidak ada migrasi/tabel baru; hanya dibaca (users, units) + dipakai untuk auth.
-- `assets_rs`: tidak ada kolom/tabel baru. Hasil pemeriksaan disimpan di DB
+- `assets_rs`: tidak ada kolom/tabel baru. TTD dan metadata-nya disimpan di DB
   `serah-terima-asset` dan ditautkan lewat `handover_external_id`.
 
 Batasan yang disadari:
 
-- Tombol **Hapus** template memakai `onsubmit="return confirm(...)"` (perilaku bawaan
-  browser), bukan modal Alpine, agar konsisten dengan pola form biasa.
-- Jenis barang yang tidak terdeteksi otomatis (`Meja Rapat`, `Hardisk Eksternal`, dst.)
-  tetap bisa diserahterimakan; petugas memilih jenis barang secara manual pada dropdown
-  checklist, atau dokumen dibuat tanpa pemeriksaan.
+- TTD **hanya pemberi**. Bila nanti perlu penerima/mengetahui, tinggal tambah baris dengan
+  `signer_role` lain (kolom sudah disiapkan) dan longgarkan unique `handover_external_id`.
+- Berkas TTD disimpan di disk privat (`storage/app/private/signatures/serah-terima`), tidak
+  bisa diakses publik. Backup folder ini bersama database; bila berkas hilang, halaman detail
+  menampilkan peringatan "Berkas tanda tangan tidak ditemukan di storage".
+- Lokasi tidak lagi diinput di form; `location_id` dikirim `null` sehingga `assets_rs`
+  memakai lokasi master aset. Bila suatu saat perlu memilih lokasi lagi, kembalikan select
+  `location_id` + entri `locations` dari `handoverOptions()`.
