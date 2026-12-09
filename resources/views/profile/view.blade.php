@@ -33,7 +33,7 @@
                 <!-- Email -->
                 <div class="flex flex-col">
                     <span class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Email</span>
-                    <span class="mt-1 text-lg font-medium text-gray-900">{{ $user->email }}</span>
+                    <span class="mt-1 text-lg font-medium text-gray-900">{{ $user->email ?? '-' }}</span>
                 </div>
 
                 <!-- Role -->
@@ -57,7 +57,7 @@
                 <div class="flex flex-col">
                     <span class="text-sm font-semibold text-gray-500 uppercase tracking-wider">Unit Organisasi</span>
                     <span class="mt-1 text-lg font-medium text-gray-900">
-                        {{ $user->organizationUnit ? $user->organizationUnit->name : '-' }}
+                        {{ $user->unit_name ?? '-' }}
                     </span>
                 </div>
 
@@ -72,7 +72,9 @@
         
         <div class="mt-8">
             <p class="text-sm text-gray-500">
-                <i class="fas fa-info-circle mr-1"></i> Untuk melakukan perubahan data profil, silakan minta admin untuk melakukan update melalui menu <strong>Pengguna & Akses > Users</strong>.
+                <i class="fas fa-info-circle mr-1"></i> Data identitas (nama, NIP, email, unit) bersumber dari aplikasi
+                <strong>sistem-user (db_user)</strong> dan tidak dapat diubah dari sini. Hubungi admin sistem-user untuk
+                perubahan data. Role &amp; status aktif diatur admin melalui menu <strong>Pengaturan &rsaquo; Akses Pengguna</strong>.
             </p>
         </div>
     </div>

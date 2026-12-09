@@ -2,49 +2,67 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Seeder;
-use App\Models\Role;
 use App\Models\Permission;
+use App\Models\Role;
+use Illuminate\Database\Seeder;
 
+/**
+ * Seeder permission & role dasar.
+ *
+ * Idempoten: aman dijalankan berulang (updateOrCreate + syncWithoutDetaching)
+ * karena data role/permission bisa sudah dibuat oleh migrasi.
+ */
 class RolePermissionSeeder extends Seeder
 {
     public function run(): void
     {
-        // Create Permissions
         $permissions = [
             ['name' => 'manage_roles', 'display_name' => 'Kelola Roles', 'description' => 'Mengelola roles dan permissions'],
             ['name' => 'view_dashboard', 'display_name' => 'Lihat Dashboard', 'description' => 'Melihat halaman dashboard'],
-            ['name' => 'manage_users', 'display_name' => 'Kelola Users', 'description' => 'Mengelola pengguna'],
-            ['name' => 'manage_organization_types', 'display_name' => 'Kelola Tipe Organisasi', 'description' => 'Mengelola tipe organisasi'],
-            ['name' => 'manage_organization_units', 'display_name' => 'Kelola Unit Organisasi', 'description' => 'Mengelola unit organisasi'],
+            ['name' => 'manage_users', 'display_name' => 'Atur Akses Pengguna', 'description' => 'Mengatur role dan status aktif profil akses pengguna'],
+            ['name' => 'view_activity_logs', 'display_name' => 'Lihat Audit Log', 'description' => 'Melihat audit log'],
+            ['name' => 'view_assets', 'display_name' => 'Lihat Aset', 'description' => 'Melihat daftar aset dari assets_rs'],
+            ['name' => 'view_directory', 'display_name' => 'Lihat Direktori', 'description' => 'Melihat daftar pengguna dan unit dari db_user'],
+            ['name' => 'manage_handovers', 'display_name' => 'Kelola Serah Terima Aset', 'description' => 'Membuat dan melihat dokumen serah terima aset'],
+            ['name' => 'manage_inspection_templates', 'display_name' => 'Kelola Template Pemeriksaan', 'description' => 'Mengelola jenis barang & template checklist pemeriksaan aset'],
         ];
 
         foreach ($permissions as $permission) {
-            Permission::create($permission);
+            Permission::query()->updateOrCreate(
+                ['name' => $permission['name']],
+                [
+                    'display_name' => $permission['display_name'],
+                    'description' => $permission['description'],
+                ]
+            );
         }
 
-        // Create Roles
-        $adminRole = Role::create([
-            'name' => 'admin',
-            'display_name' => 'Administrator',
-            'description' => 'Role dengan akses penuh ke sistem'
-        ]);
+        $adminRole = Role::query()->firstOrCreate(
+            ['name' => 'admin'],
+            [
+                'display_name' => 'Administrator',
+                'description' => 'Role dengan akses penuh ke sistem',
+            ]
+        );
 
+        $userRole = Role::query()->firstOrCreate(
+            ['name' => 'user'],
+            [
+                'display_name' => 'Pengguna',
+                'description' => 'Role untuk pengguna umum',
+            ]
+        );
 
-        $userRole = Role::create([
-            'name' => 'user',
-            'display_name' => 'Pengguna',
-            'description' => 'Role untuk pengguna umum'
-        ]);
+        // Admin mendapat seluruh permission; user hanya yang read-only + handover.
+        $adminRole->permissions()->syncWithoutDetaching(Permission::pluck('id')->all());
 
-        // Assign permissions to roles
-        $adminRole->permissions()->attach(Permission::all()); // Admin gets all permissions
-        
-        
-        $userRole->permissions()->attach(
+        $userRole->permissions()->syncWithoutDetaching(
             Permission::whereIn('name', [
-                'view_dashboard'
-            ])->get()
+                'view_dashboard',
+                'view_assets',
+                'view_directory',
+                'manage_handovers',
+            ])->pluck('id')->all()
         );
     }
 }

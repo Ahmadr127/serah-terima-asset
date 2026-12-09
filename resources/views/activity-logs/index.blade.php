@@ -3,7 +3,7 @@
 @section('title', isset($subject) ? 'Log: '.class_basename($subject).' #'.$subject->id : 'Audit Log')
 
 @section('content')
-<div class="w-full mx-auto space-y-4" x-data="{
+<div class="w-full space-y-4" x-data="{
     ...tableFilter({
         search: '{{ request('search') }}',
         dateFrom: '{{ request('date_from') }}',

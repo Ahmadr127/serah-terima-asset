@@ -7,12 +7,15 @@
 |
 | Struktur menu sidebar berbasis konfigurasi.
 | Setiap grup punya 'title' + 'menus'.
-| Item menu bisa berupa:
-|   - Link tunggal  : 'permission' (string) + 'route' + 'route_pattern' + 'icon'
-|   - Dropdown      : 'permissions' (array) + 'children' (array link tunggal)
+| Setiap item menu adalah LINK TUNGGAL (tanpa dropdown):
+|   'label'         : teks menu
+|   'icon'          : ikon Bootstrap Icons (tanpa prefix), contoh: 'bi-grid-fill'
+|   'route'         : nama route tujuan
+|   'route_pattern' : pola routeIs() untuk status aktif
+|   'permission'    : permission yang dibutuhkan
 |
-| 'route_pattern' dipakai untuk menentukan status aktif (request()->routeIs).
-| Ikon memakai Font Awesome tanpa prefix, contoh: 'fa-tachometer-alt'.
+| Catatan: menu dropdown ('children') sengaja tidak dipakai agar semua
+| menu tampil langsung sebagai label.
 |
 */
 
@@ -30,54 +33,66 @@ return [
         ],
     ],
     [
-        'title' => 'Pengaturan',
+        'title' => 'Aset',
         'menus' => [
             [
-                'label' => 'Pengguna & Akses',
-                'icon' => 'bi-person-fill-gear',
-                'permissions' => ['manage_users', 'manage_roles'],
-                'children' => [
-                    [
-                        'label' => 'Users',
-                        'icon' => 'bi-person-fill-gear',
-                        'route' => 'users.index',
-                        'route_pattern' => 'users.*',
-                        'permission' => 'manage_users',
-                    ],
-                    [
-                        'label' => 'Roles',
-                        'icon' => 'bi-person-fill-check',
-                        'route' => 'roles.index',
-                        'route_pattern' => 'roles.*',
-                        'permission' => 'manage_roles',
-                    ],
-                ],
+                'label' => 'Data Aset',
+                'icon' => 'bi-pc-display',
+                'route' => 'assets.index',
+                'route_pattern' => 'assets.*',
+                'permission' => 'view_assets',
+            ],
+            [
+                'label' => 'Serah Terima Aset',
+                'icon' => 'bi-arrow-left-right',
+                'route' => 'asset-handovers.index',
+                'route_pattern' => 'asset-handovers.*',
+                'permission' => 'manage_handovers',
             ],
         ],
     ],
     [
-        'title' => 'Organisasi',
+        'title' => 'Data Master',
         'menus' => [
             [
-                'label' => 'Organisasi',
+                'label' => 'Pengguna',
+                'icon' => 'bi-people-fill',
+                'route' => 'directory-users.index',
+                'route_pattern' => 'directory-users.*',
+                'permission' => 'view_directory',
+            ],
+            [
+                'label' => 'Unit',
                 'icon' => 'bi-buildings-fill',
-                'permissions' => ['manage_organization_types', 'manage_organization_units'],
-                'children' => [
-                    [
-                        'label' => 'Tipe Organisasi',
-                        'icon' => 'bi-diagram-3-fill',
-                        'route' => 'organization-types.index',
-                        'route_pattern' => 'organization-types.*',
-                        'permission' => 'manage_organization_types',
-                    ],
-                    [
-                        'label' => 'Unit Organisasi',
-                        'icon' => 'bi-buildings-fill',
-                        'route' => 'organization-units.index',
-                        'route_pattern' => 'organization-units.*',
-                        'permission' => 'manage_organization_units',
-                    ],
-                ],
+                'route' => 'units.index',
+                'route_pattern' => 'units.*',
+                'permission' => 'view_directory',
+            ],
+        ],
+    ],
+    [
+        'title' => 'Pengaturan',
+        'menus' => [
+            [
+                'label' => 'Akses Pengguna',
+                'icon' => 'bi-person-fill-gear',
+                'route' => 'users.index',
+                'route_pattern' => 'users.*',
+                'permission' => 'manage_users',
+            ],
+            [
+                'label' => 'Roles',
+                'icon' => 'bi-person-fill-check',
+                'route' => 'roles.index',
+                'route_pattern' => 'roles.*',
+                'permission' => 'manage_roles',
+            ],
+            [
+                'label' => 'Template Pemeriksaan',
+                'icon' => 'bi-list-check',
+                'route' => 'inspection-templates.index',
+                'route_pattern' => 'inspection-*',
+                'permission' => 'manage_inspection_templates',
             ],
         ],
     ],

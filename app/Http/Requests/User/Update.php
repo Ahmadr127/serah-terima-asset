@@ -3,34 +3,41 @@
 namespace App\Http\Requests\User;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
+/**
+ * Update AKSES pengguna: hanya role & status aktif.
+ *
+ * Identitas (nama/NIP/email/username/password) tidak bisa disunting di sini
+ * karena bersumber dari db_user.
+ */
 class Update extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
     /**
-     * Get the validation rules that apply to the request.
-     *
      * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        $user = $this->route('user');
-        $userId = $user instanceof \App\Models\User ? $user->id : $user;
-
         return [
-            'name' => 'required|string|max:255',
-            'nik' => 'nullable|string|max:50|unique:users,nik,' . $userId,
-            'username' => 'required|string|max:255|unique:users,username,' . $userId,
-            'email' => 'required|string|email|max:255|unique:users,email,' . $userId,
-            'password' => 'nullable|string|min:8|confirmed',
-            'role_id' => 'required|exists:roles,id'
+            'role_id' => ['required', 'integer', Rule::exists('roles', 'id')],
+            'is_active' => ['required', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'role_id.required' => 'Role wajib dipilih.',
+            'role_id.exists' => 'Role tidak ditemukan.',
+            'is_active.required' => 'Status aktif wajib dipilih.',
         ];
     }
 }

@@ -2,136 +2,57 @@
 
 namespace App\Models;
 
-use App\Traits\Auditable;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * Mirror unit organisasi dari `db_user.units`.
+ *
+ * Bukan master: sumber kebenaran ada di db_user. Tabel ini hanya cache hasil
+ * sinkronisasi (lihat DbUserService::syncUnits()) agar bisa dipakai query lokal.
+ * Tidak ada tipe, hierarki, kepala unit, atau daftar anggota karena db_user
+ * tidak menyediakan data tersebut.
+ */
 class OrganizationUnit extends Model
 {
-    use HasFactory, Auditable;
+    use HasFactory;
 
     protected $fillable = [
-        'name',
-        'code',
-        'type_id',
-        'parent_id',
-        'head_id',
-        'description',
-        'is_active'
+        'db_user_unit_id',
+        'kode_unit',
+        'nama_unit',
+        'deskripsi_unit',
+        'status_unit',
+        'synced_at',
     ];
 
-    protected $casts = [
-        'is_active' => 'boolean',
-    ];
-
-    /**
-     * Get the type of this organization unit
-     *
-     * @return BelongsTo<OrganizationType, $this>
-     */
-    public function type(): BelongsTo
+    protected function casts(): array
     {
-        return $this->belongsTo(OrganizationType::class, 'type_id');
+        return [
+            'db_user_unit_id' => 'integer',
+            'synced_at' => 'datetime',
+        ];
+    }
+
+    public function isActive(): bool
+    {
+        return strtolower((string) $this->status_unit) === 'aktif';
     }
 
     /**
-     * Get the parent organization unit
-     *
-     * @return BelongsTo<OrganizationUnit, $this>
+     * `name` dipakai ActivityLog & view generik yang mengasumsikan kolom `name`.
+     * Diarahkan ke nama_unit agar tidak ada kolom duplikat.
      */
-    public function parent(): BelongsTo
+    public function getNameAttribute(): ?string
     {
-        return $this->belongsTo(OrganizationUnit::class, 'parent_id');
+        return $this->nama_unit;
     }
 
-    /**
-     * Get all child organization units
-     *
-     * @return HasMany<OrganizationUnit, $this>
-     */
-    public function children(): HasMany
+    /** Label untuk dropdown/select. */
+    public function getLabelAttribute(): string
     {
-        return $this->hasMany(OrganizationUnit::class, 'parent_id');
-    }
+        $code = trim((string) $this->kode_unit);
 
-    /**
-     * Get all descendants recursively
-     *
-     * @return HasMany<OrganizationUnit, $this>
-     */
-    public function descendants(): HasMany
-    {
-        return $this->children()->with('descendants');
-    }
-
-    /**
-     * Get the head/manager of this unit
-     *
-     * @return BelongsTo<User, $this>
-     */
-    public function head(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'head_id');
-    }
-
-    /**
-     * Get all users/members in this unit
-     *
-     * @return HasMany<User, $this>
-     */
-    public function members(): HasMany
-    {
-        return $this->hasMany(User::class, 'organization_unit_id');
-    }
-
-    /**
-     * Get all ancestors (parent hierarchy)
-     *
-     * @return Collection<int, OrganizationUnit>
-     */
-    public function ancestors(): Collection
-    {
-        $ancestors = new Collection();
-        $parent = $this->parent;
-
-        while ($parent) {
-            $ancestors->push($parent);
-            $parent = $parent->parent;
-        }
-
-        return $ancestors;
-    }
-
-    /**
-     * Get the full path as string (e.g., "PT > RS > Direktorat > Departemen")
-     */
-    public function getFullPathAttribute(): string
-    {
-        return $this->ancestors()->reverse()->pluck('name')->push($this->name)->implode(' > ');
-    }
-
-    /**
-     * Scope for active units only
-     *
-     * @param \Illuminate\Database\Eloquent\Builder<OrganizationUnit> $query
-     * @return \Illuminate\Database\Eloquent\Builder<OrganizationUnit>
-     */
-    public function scopeActive($query)
-    {
-        return $query->where('is_active', true);
-    }
-
-    /**
-     * Scope for root units (no parent)
-     *
-     * @param \Illuminate\Database\Eloquent\Builder<OrganizationUnit> $query
-     * @return \Illuminate\Database\Eloquent\Builder<OrganizationUnit>
-     */
-    public function scopeRoot($query)
-    {
-        return $query->whereNull('parent_id');
+        return $code !== '' ? "{$this->nama_unit} ({$code})" : (string) $this->nama_unit;
     }
 }

@@ -1,0 +1,274 @@
+<?php
+
+namespace App\Services\Integration;
+
+use App\Models\OrganizationUnit;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Pagination\LengthAwarePaginator as Paginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use Throwable;
+
+/**
+ * Integrasi master pengguna & unit dari database `db_user` (aplikasi sistem-user).
+ *
+ * Sumber kebenaran ada di db_user.users dan db_user.units. db_user adalah
+ * database eksternal — jangan migrasi skemanya. Tabel `organization_units`
+ * lokal hanyalah mirror hasil sinkronisasi.
+ */
+class DbUserService
+{
+    /** @var array<string, object|null> */
+    private array $profileCache = [];
+
+    public function connection(): ConnectionInterface
+    {
+        return DB::connection('db_user');
+    }
+
+    public function isAvailable(): bool
+    {
+        if (! (bool) config('services.db_user.enabled', true)) {
+            return false;
+        }
+
+        try {
+            $this->connection()->getPdo();
+
+            return true;
+        } catch (Throwable) {
+            return false;
+        }
+    }
+
+    public function units(): Collection
+    {
+        try {
+            return collect($this->connection()->select(
+                'select un.id, un.kode_unit, un.nama_unit, un.deskripsi_unit, un.status_unit,
+                        count(u.id)::int as user_count
+                   from units un
+                   left join users u on u.unit_id = un.id
+                  group by un.id, un.kode_unit, un.nama_unit, un.deskripsi_unit, un.status_unit
+                  order by un.nama_unit'
+            ));
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca units dari db_user: '.$e->getMessage(), 0, $e);
+        }
+    }
+
+    /**
+     * Sinkronkan db_user.units ke tabel mirror `organization_units`.
+     *
+     * Tabel lokal hanya cache: db_user tetap sumber kebenaran. Baris yang sudah
+     * tidak ada di db_user ikut dihapus agar mirror tidak menyimpan data basi.
+     *
+     * @return array{synced:int, deleted:int, total:int}
+     */
+    public function syncUnits(): array
+    {
+        $rows = $this->units();
+
+        if ($rows->isEmpty()) {
+            return ['synced' => 0, 'deleted' => 0, 'total' => 0];
+        }
+
+        $now = now();
+        $ids = [];
+        $deleted = 0;
+
+        DB::transaction(function () use ($rows, $now, &$ids, &$deleted) {
+            foreach ($rows as $row) {
+                $ids[] = (int) $row->id;
+
+                OrganizationUnit::updateOrCreate(
+                    ['db_user_unit_id' => (int) $row->id],
+                    [
+                        'kode_unit' => $this->nullIfBlank($row->kode_unit ?? null),
+                        'nama_unit' => (string) $row->nama_unit,
+                        'deskripsi_unit' => $this->nullIfBlank($row->deskripsi_unit ?? null),
+                        'status_unit' => $this->nullIfBlank($row->status_unit ?? null),
+                        'synced_at' => $now,
+                    ]
+                );
+            }
+
+            // Hapus baris mirror yang sudah tidak ada di db_user.
+            $deleted = OrganizationUnit::whereNotIn('db_user_unit_id', $ids)->delete();
+        });
+
+        return [
+            'synced' => count($ids),
+            'deleted' => $deleted,
+            'total' => OrganizationUnit::count(),
+        ];
+    }
+
+    private function nullIfBlank(mixed $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $string = trim((string) $value);
+
+        return $string === '' ? null : $string;
+    }
+
+    /** Daftar ringkas seluruh user untuk dropdown PIC/filter. */
+    public function allUsers(): Collection
+    {
+        try {
+            return collect($this->connection()->select(
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id,
+                        un.nama_unit, un.kode_unit
+                   from users u
+                   left join units un on un.id = u.unit_id
+                  order by u.nama_lengkap'
+            ));
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca users dari db_user: '.$e->getMessage(), 0, $e);
+        }
+    }
+
+    public function list(array $filters = []): LengthAwarePaginator
+    {
+        $page = max(1, (int) ($filters['page'] ?? 1));
+        $perPage = min(max((int) ($filters['per_page'] ?? 15), 5), 100);
+        $term = trim((string) ($filters['search'] ?? ''));
+        $unitId = $filters['unit_id'] ?? null;
+
+        $where = ['1 = 1'];
+        $bindings = [];
+
+        if ($term !== '') {
+            $like = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+            $where[] = '(u.nama_lengkap ilike ? or u.nip ilike ? or u.username ilike ? or u.email ilike ? or un.nama_unit ilike ?)';
+            array_push($bindings, $like, $like, $like, $like, $like);
+        }
+
+        if ($unitId !== null && $unitId !== '') {
+            $where[] = 'u.unit_id = ?';
+            $bindings[] = (int) $unitId;
+        }
+
+        $whereSql = implode(' and ', $where);
+
+        try {
+            $total = (int) ($this->connection()->selectOne(
+                "select count(*)::int as total
+                   from users u left join units un on un.id = u.unit_id
+                  where {$whereSql}",
+                $bindings
+            )->total ?? 0);
+
+            $rows = collect($this->connection()->select(
+                "select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id,
+                        un.kode_unit, un.nama_unit, un.status_unit,
+                        u.created_at, u.updated_at
+                   from users u left join units un on un.id = u.unit_id
+                  where {$whereSql}
+                  order by u.nama_lengkap asc, u.id asc
+                  limit ? offset ?",
+                [...$bindings, $perPage, ($page - 1) * $perPage]
+            ));
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca users dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return new Paginator($rows, $total, $perPage, $page, [
+            'path' => request()->url(),
+            'query' => request()->query(),
+        ]);
+    }
+
+    /**
+     * Cari user untuk proses login berdasarkan username atau email.
+     * Prioritas username sama persis (case-insensitive).
+     */
+    public function findForLogin(string $login): ?object
+    {
+        $login = trim($login);
+        if ($login === '') {
+            return null;
+        }
+
+        try {
+            $row = $this->connection()->selectOne(
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id, u.password,
+                        un.nama_unit, un.kode_unit, un.status_unit
+                   from users u left join units un on un.id = u.unit_id
+                  where lower(u.username) = lower(?) or lower(u.email) = lower(?)
+                  order by (lower(u.username) = lower(?)) desc, u.id asc
+                  limit 1',
+                [$login, $login, $login]
+            );
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca user dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return $row ?: null;
+    }
+
+    /** Verifikasi password terhadap hash di db_user (sumber kebenaran kredensial). */
+    public function verifyPassword(object $user, string $password): bool
+    {
+        $hash = (string) ($user->password ?? '');
+
+        return $hash !== '' && Hash::check($password, $hash);
+    }
+
+    public function find(int|string $id): ?object
+    {
+        // Memo per-request: accessor identitas User dipanggil berkali-kali
+        // (audit log, dashboard, tabel) dan tidak perlu query ulang.
+        $key = (string) $id;
+
+        if (array_key_exists($key, $this->profileCache)) {
+            return $this->profileCache[$key];
+        }
+
+        try {
+            $row = $this->connection()->selectOne(
+                'select u.id, u.nama_lengkap, u.nip, u.username, u.email, u.unit_id, u.password,
+                        un.kode_unit, un.nama_unit, un.status_unit,
+                        u.created_at, u.updated_at
+                   from users u left join units un on un.id = u.unit_id
+                  where u.id = ?',
+                [$id]
+            );
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca user dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return $this->profileCache[$key] = ($row ?: null);
+    }
+
+    public function changePassword(int|string $id, string $password): void
+    {
+        if (strlen($password) < 6) {
+            throw ValidationException::withMessages(['password' => 'Password minimal 6 karakter.']);
+        }
+
+        try {
+            $this->connection()->table('users')->where('id', $id)->update([
+                'password' => Hash::make($password),
+                'updated_at' => now(),
+            ]);
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Gagal mengubah password di db_user: '.$e->getMessage(), 0, $e);
+        }
+    }
+
+    public function forgetCaches(): void
+    {
+        $this->profileCache = [];
+
+        Cache::forget('db_user.units');
+        Cache::forget('db_user.users');
+    }
+}

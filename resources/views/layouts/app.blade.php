@@ -68,59 +68,41 @@
                         }
                         return false;
                     };
+
+                    // Semua menu dirender sebagai label/link tunggal (tanpa dropdown).
+                    $flatten = function (array $items) use (&$flatten) {
+                        $out = [];
+                        foreach ($items as $item) {
+                            if (! empty($item['children'])) {
+                                foreach ($flatten($item['children']) as $child) {
+                                    $out[] = $child;
+                                }
+                                continue;
+                            }
+                            if (! empty($item['route'])) {
+                                $out[] = $item;
+                            }
+                        }
+                        return $out;
+                    };
                 @endphp
 
                 @foreach($menuGroups as $group)
-                    @php $visible = array_values(array_filter($group['menus'], $canAccess)); @endphp
+                    @php
+                        $visible = array_values(array_filter($flatten($group['menus']), $canAccess));
+                    @endphp
                     @if(count($visible) > 0)
                         <p class="sidebar-title">{{ $group['title'] }}</p>
 
                         @foreach($visible as $item)
-                            @if(isset($item['children']))
-                                @php
-                                    $childPatterns = array_column($item['children'], 'route_pattern');
-                                    $isOpen = request()->routeIs($childPatterns);
-                                @endphp
-                                <div class="mb-1" x-data="{ open: {{ $isOpen ? 'true' : 'false' }} }">
-                                    <button @click="open = !open" 
-                                            class="sidebar-btn w-full justify-between">
-                                        <div class="flex items-center gap-3">
-                                            <i class="bi {{ $item['icon'] }} sidebar-icon"></i>
-                                            <span class="sidebar-text">{{ $item['label'] }}</span>
-                                        </div>
-                                        <i class="bi bi-chevron-down sidebar-text sidebar-chevron" :class="{ 'rotate-180': open }"></i>
-                                    </button>
-                                    
-                                    <div x-show="open" 
-                                         x-transition:enter="transition ease-out duration-200"
-                                         x-transition:enter-start="opacity-0 -translate-y-2"
-                                         x-transition:enter-end="opacity-100 translate-y-0"
-                                         x-transition:leave="transition ease-in duration-150"
-                                         x-transition:leave-start="opacity-100 translate-y-0"
-                                         x-transition:leave-end="opacity-0 -translate-y-2"
-                                         class="sidebar-submenu mt-1 space-y-0.5">
-                                        @foreach($item['children'] as $child)
-                                            @if($canAccess($child))
-                                            <a href="{{ route($child['route']) }}" 
-                                               class="{{ request()->routeIs($child['route_pattern']) ? 'active' : '' }}"
-                                               title="{{ $child['label'] }}">
-                                                <i class="bi {{ $child['icon'] }} sidebar-icon"></i>
-                                                <span class="sidebar-text">{{ $child['label'] }}</span>
-                                            </a>
-                                            @endif
-                                        @endforeach
-                                    </div>
-                                </div>
-                            @else
-                                <div class="mb-1">
-                                    <a href="{{ route($item['route']) }}" 
-                                       class="sidebar-link {{ request()->routeIs($item['route_pattern'] ?? $item['route']) ? 'active' : '' }}" 
-                                       title="{{ $item['label'] }}">
-                                        <i class="bi {{ $item['icon'] }} sidebar-icon"></i>
-                                        <span class="sidebar-text">{{ $item['label'] }}</span>
-                                    </a>
-                                </div>
-                            @endif
+                            <div class="mb-1">
+                                <a href="{{ route($item['route']) }}"
+                                   class="sidebar-link {{ request()->routeIs($item['route_pattern'] ?? $item['route']) ? 'active' : '' }}"
+                                   title="{{ $item['label'] }}">
+                                    <i class="bi {{ $item['icon'] ?? 'bi-circle' }} sidebar-icon"></i>
+                                    <span class="sidebar-text">{{ $item['label'] }}</span>
+                                </a>
+                            </div>
                         @endforeach
                     @endif
                 @endforeach

@@ -35,4 +35,39 @@ return [
         ],
     ],
 
+    // Database sumber user & unit (aplikasi sistem-user).
+    'db_user' => [
+        'enabled' => (bool) env('DB_USER_ENABLED', true),
+        // Autentikasi aplikasi memakai kredensial db_user.users.
+        'auth' => (bool) env('DB_USER_AUTH', true),
+        // Role awal untuk akun db_user yang belum punya profil akses lokal.
+        // Kosongkan untuk menolak login sampai admin menautkan akunnya.
+        'default_role' => env('DB_USER_DEFAULT_ROLE', 'STAFF'),
+        // Username db_user yang otomatis mendapat role admin saat provisioning.
+        'admin_usernames' => array_values(array_filter(array_map(
+            'trim',
+            explode(',', (string) env('DB_USER_ADMIN_USERNAMES', 'admin'))
+        ))),
+        // Buat profil akses otomatis saat login pertama.
+        'auto_provision' => (bool) env('DB_USER_AUTO_PROVISION', true),
+    ],
+
+    // API master aset (aplikasi assets_rs).
+    'assets_api' => [
+        'url' => rtrim((string) env('ASSETS_API_URL', 'http://127.0.0.1:8000/api'), '/'),
+        'username' => env('ASSETS_API_USERNAME', ''),
+        'password' => env('ASSETS_API_PASSWORD', ''),
+        // Env memakai milidetik (kompatibel dengan pm-it lama); Laravel memakai detik.
+        'timeout' => max(1, (int) ceil(((int) env('ASSETS_API_TIMEOUT', 10000)) / 1000)),
+        'web_url' => rtrim((string) env('ASSETS_WEB_URL', 'http://127.0.0.1:8000'), '/'),
+        // Penulisan ke API produksi (create/update/delete aset) bisa dimatikan.
+        'writes_enabled' => (bool) env('ASSETS_API_WRITES', false),
+        // Sinkronisasi otomatis user ke assets_rs setelah CRUD (aksi manual tetap tersedia).
+        'sync_users' => (bool) env('ASSETS_API_SYNC_USERS', false),
+        // Tipe aset master yang dikelola (endpoint /api/assets/tipe/{tipe}).
+        // Kosongkan untuk mengakses semua tipe aset.
+        'asset_type' => (string) env('ASSETS_API_ASSET_TYPE', ''),
+        'asset_type_name' => (string) env('ASSETS_API_ASSET_TYPE_NAME', 'Semua Aset'),
+    ],
+
 ];

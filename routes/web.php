@@ -5,9 +5,13 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\RoleController;
-use App\Http\Controllers\OrganizationTypeController;
-use App\Http\Controllers\OrganizationUnitController;
 use App\Http\Controllers\ActivityLogController;
+use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AssetHandoverController;
+use App\Http\Controllers\DirectoryUserController;
+use App\Http\Controllers\InspectionItemTypeController;
+use App\Http\Controllers\InspectionTemplateController;
+use App\Http\Controllers\UnitDirectoryController;
 
 /*
 |--------------------------------------------------------------------------
@@ -25,11 +29,10 @@ Route::get('/', function () {
 });
 
 // Authentication routes
+// Registrasi mandiri dihapus: akun hanya dibuat di db_user (sistem-user).
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
-    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-    Route::post('/register', [AuthController::class, 'register']);
 });
 
 // Protected routes
@@ -40,9 +43,12 @@ Route::middleware('auth')->group(function () {
     // Profile routes
     Route::get('/profile', [App\Http\Controllers\ProfileController::class, 'index'])->name('profile.index');
 
-    // User Management routes
+    // Akses Pengguna: PENGATURAN ROLE saja.
+    // Identitas user tidak dikelola di sini — master user ada di db_user.
     Route::middleware('permission:manage_users')->group(function () {
-        Route::resource('users', UserController::class);
+        Route::get('users', [UserController::class, 'index'])->name('users.index');
+        Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+        Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
     });
 
     // Audit Log routes
@@ -52,33 +58,43 @@ Route::middleware('auth')->group(function () {
         Route::get('activity-logs/subject/{type}/{id}', [ActivityLogController::class, 'forSubject'])->name('activity-logs.subject');
     });
 
+    // Asset handover (serah terima) - sumber data: assets_rs API
+    Route::middleware('permission:manage_handovers')->group(function () {
+        Route::get('asset-handovers', [AssetHandoverController::class, 'index'])->name('asset-handovers.index');
+        Route::get('asset-handovers/create', [AssetHandoverController::class, 'create'])->name('asset-handovers.create');
+        Route::post('asset-handovers', [AssetHandoverController::class, 'store'])->name('asset-handovers.store');
+        Route::get('asset-handovers/{handover}', [AssetHandoverController::class, 'show'])->name('asset-handovers.show')->whereNumber('handover');
+        Route::get('asset-handovers/{handover}/attachment', [AssetHandoverController::class, 'attachment'])->name('asset-handovers.attachment')->whereNumber('handover');
+    });
+
     // Role Management routes
     Route::middleware('permission:manage_roles')->group(function () {
-        Route::post('roles/{role}/permissions/{permission}/toggle', [RoleController::class, 'togglePermission'])
-            ->name('roles.permissions.toggle');
-
         Route::resource('roles', RoleController::class);
     });
 
     // Permission Management routes
     // Dihapus: permission dikelola lewat matriks di halaman Roles.
 
-    // Organization Type Management routes
-    Route::middleware('permission:manage_organization_types')->group(function () {
-        Route::resource('organization-types', OrganizationTypeController::class);
+    // Template pemeriksaan aset (checklist kondisi per jenis barang).
+    // Hasil pemeriksaan disimpan lokal, ditautkan ke handover assets_rs.
+    Route::middleware('permission:manage_inspection_templates')->group(function () {
+        Route::resource('inspection-templates', InspectionTemplateController::class)->except(['show']);
+        Route::resource('inspection-item-types', InspectionItemTypeController::class)->except(['show']);
     });
 
-    // Organization Unit Management routes
-    Route::middleware('permission:manage_organization_units')->group(function () {
-        Route::resource('organization-units', OrganizationUnitController::class);
-        
-        // Member management routes
-        Route::post('organization-units/{organization_unit}/members', [OrganizationUnitController::class, 'addMember'])
-            ->name('organization-units.add-member');
-        Route::delete('organization-units/{organization_unit}/members/{user}', [OrganizationUnitController::class, 'removeMember'])
-            ->name('organization-units.remove-member');
-        Route::patch('organization-units/{organization_unit}/head', [OrganizationUnitController::class, 'updateHead'])
-            ->name('organization-units.update-head');
+    // Asset master (read-only, sumber: assets_rs API + snapshot lokal)
+    Route::middleware('permission:view_assets')->group(function () {
+        Route::get('assets', [AssetController::class, 'index'])->name('assets.index');
+        Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show')->whereNumber('asset');
+    });
+
+    // Direktori pengguna & unit (read-only, sumber: db_user).
+    // `units` adalah satu-satunya halaman unit; mirror organization_units tidak
+    // punya route sendiri (dipakai internal, disinkron via `db-user:sync-units`).
+    Route::middleware('permission:view_directory')->group(function () {
+        Route::get('directory-users', [DirectoryUserController::class, 'index'])->name('directory-users.index');
+        Route::get('directory-users/{directoryUser}', [DirectoryUserController::class, 'show'])->name('directory-users.show')->whereNumber('directoryUser');
+        Route::get('units', [UnitDirectoryController::class, 'index'])->name('units.index');
     });
 
 });

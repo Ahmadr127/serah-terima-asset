@@ -15,12 +15,10 @@ class RoleController extends Controller
     public function index(\Illuminate\Http\Request $request)
     {
         $roles = $this->roleService->getRoles($request->only(['search', 'date_from', 'date_to', 'per_page']));
-        $permissions = Permission::orderBy('name')->get();
         $stats = $this->roleService->getStats();
 
         return view('roles.index', [
             'roles' => $roles,
-            'permissions' => $permissions,
             'totalRoles' => $stats['total'],
             'activeRoles' => $stats['active'],
             'inactiveRoles' => $stats['inactive'],
@@ -29,7 +27,8 @@ class RoleController extends Controller
 
     public function create()
     {
-        $permissions = Permission::all();
+        $permissions = Permission::orderBy('display_name')->get();
+
         return view('roles.create', compact('permissions'));
     }
 
@@ -41,13 +40,23 @@ class RoleController extends Controller
 
     public function edit(Role $role)
     {
-        $permissions = Permission::all();
+        $permissions = Permission::orderBy('display_name')->get();
+        $role->load('permissions');
+
         return view('roles.edit', compact('role', 'permissions'));
     }
 
     public function update(Update $request, Role $role)
     {
-        $this->roleService->updateRole($role, $request->validated());
+        $data = $request->validated();
+
+        // Form role selalu menampilkan SEMUA permission, jadi checkbox yang tidak
+        // dicentang berarti "hapus". Tanpa baris ini, array kosong tidak terkirim
+        // oleh browser dan permission lama tetap menempel.
+        $data['permissions'] = $request->input('permissions', []);
+
+        $this->roleService->updateRole($role, $data);
+
         return redirect()->route('roles.index')->with('success', 'Role berhasil diperbarui!');
     }
 
@@ -59,17 +68,5 @@ class RoleController extends Controller
         }
 
         return redirect()->route('roles.index')->with('success', 'Role berhasil dihapus!');
-    }
-
-    /**
-     * Toggle satu permission pada sebuah role (dipakai matriks di halaman Roles).
-     */
-    public function togglePermission(Role $role, Permission $permission)
-    {
-        $result = $role->permissions()->toggle($permission->id);
-
-        return response()->json([
-            'attached' => count($result['attached']) > 0,
-        ]);
     }
 }
