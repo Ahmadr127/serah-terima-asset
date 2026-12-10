@@ -42,7 +42,7 @@
         </div>
 
         <x-table
-            :columns="['No. Dokumen', 'Tanggal', 'Aset', 'Dari (PIC Lama)', 'Kepada (PIC Baru)', 'Lokasi', 'Aksi']"
+            :columns="['No. Dokumen', 'Tanggal', 'Aset', 'Dari (PIC Lama)', 'Kepada (PIC Baru)', 'Aksi']"
             :pagination="$handovers"
             :per-page="$perPage"
             empty="Belum ada dokumen serah terima."
@@ -64,7 +64,7 @@
                         <div>{{ data_get($row, 'to.nama', '—') }}</div>
                         @if(data_get($row, 'to.unit'))<div class="text-gray-400">{{ data_get($row, 'to.unit') }}</div>@endif
                     </td>
-                    <td class="px-4 py-2.5 text-xs">{{ $row['location'] ?? '—' }}</td>
+                    {{-- <td class="px-4 py-2.5 text-xs">{{ $row['location'] ?? '—' }}</td> --}}
                     <td class="px-4 py-2.5 text-right whitespace-nowrap">
                         @if(!empty($row['id']))
                             <a href="{{ route('asset-handovers.show', $row['id']) }}" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sp-primary border border-sp-primary/30 rounded hover:bg-sp-primary/5">Detail</a>

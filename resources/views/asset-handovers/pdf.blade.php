@@ -24,55 +24,20 @@
             line-height: 1.5;
         }
 
-        /* ---------- Kop surat ---------- */
-        .kop {
-            width: 100%;
-            border-bottom: 2.5pt solid #111;
-            padding-bottom: 8px;
-            margin-bottom: 2px;
+        /* ---------- Logo (pojok kanan atas, tanpa kop surat) ---------- */
+        .logo-wrap {
+            text-align: right;
+            margin: 0 0 10px;
         }
 
-        .kop-table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-
-        .kop-logo {
-            width: 78px;
-            vertical-align: middle;
-            padding-right: 14px;
-        }
-
-        .kop-logo img {
-            width: 70px;
-        }
-
-        .kop-text {
-            vertical-align: middle;
-        }
-
-        .kop-name {
-            font-size: 17pt;
-            font-weight: bold;
-            letter-spacing: 1.2px;
-            margin: 0;
-            text-transform: uppercase;
-        }
-
-        .kop-address {
-            font-size: 8.5pt;
-            margin: 1px 0 0;
-        }
-
-        .kop-line-thin {
-            border-top: 0.8pt solid #111;
-            margin-top: 2px;
+        .logo-wrap img {
+            width: 62px;
         }
 
         /* ---------- Judul ---------- */
         .title-wrap {
             text-align: center;
-            margin: 18px 0 4px;
+            margin: 4px 0 4px;
         }
 
         .title {
@@ -191,24 +156,12 @@
     </style>
 </head>
 <body>
-    {{-- Kop surat dengan logo resmi --}}
-    <div class="kop">
-        <table class="kop-table">
-            <tr>
-                @if($logoPath)
-                    <td class="kop-logo">
-                        <img src="{{ $logoPath }}" alt="Logo">
-                    </td>
-                @endif
-                <td class="kop-text">
-                    <p class="kop-name">{{ $cfg['hospital_name'] }}</p>
-                    <p class="kop-address">{{ $cfg['hospital_tagline'] }}</p>
-                    <p class="kop-address">{{ $cfg['hospital_contact'] }}</p>
-                </td>
-            </tr>
-        </table>
-    </div>
-    <div class="kop-line-thin"></div>
+    {{-- Logo saja di pojok kanan atas (tanpa kop surat) --}}
+    @if($logoPath)
+        <div class="logo-wrap">
+            <img src="{{ $logoPath }}" alt="Logo">
+        </div>
+    @endif
 
     {{-- Judul dokumen --}}
     <div class="title-wrap">

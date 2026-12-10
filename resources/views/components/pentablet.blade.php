@@ -56,7 +56,10 @@
     </div>
 
     {{-- Popup pen tablet --}}
-    <div data-pentablet-modal class="fixed inset-0 z-50 hidden" aria-hidden="true">
+    {{-- Memakai `inert` (bukan aria-hidden) saat tertutup: elemen inert tidak
+         bisa difokus dan otomatis tersembunyi dari assistive technology,
+         sehingga tidak memicu peringatan "aria-hidden on focused element". --}}
+    <div data-pentablet-modal class="fixed inset-0 z-50 hidden" inert>
         <div data-pentablet-backdrop class="flex min-h-full items-center justify-center bg-gray-900/60 p-4">
             <div class="w-full max-w-3xl overflow-hidden rounded-xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="{{ $modalTitleId }}">
                 <div class="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3">
@@ -76,6 +79,8 @@
                         <canvas id="{{ $canvasId }}" data-pentablet-canvas width="1200" height="400"
                                 class="block w-full h-auto touch-none cursor-crosshair rounded-md"
                                 data-disabled="{{ $disabled ? '1' : '0' }}"
+                                tabindex="0"
+                                aria-label="Area tanda tangan {{ $title }}"
                                 style="touch-action: none;"></canvas>
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-2 mt-2">

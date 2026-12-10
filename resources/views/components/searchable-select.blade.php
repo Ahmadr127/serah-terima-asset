@@ -41,11 +41,14 @@
         </label>
     @endif
 
+    {{-- Panel dropdown di-teleport ke <body> agar tidak terpotong
+         `overflow-hidden` milik card/container induk. --}}
     <div x-data="{
         open: false,
         search: '',
         loading: false,
         timer: null,
+        panelStyle: {},
         value: @js((string) $selected),
         label: @js((string) ($selectedLabel ?? '')),
         placeholder: @js($placeholder),
@@ -68,8 +71,58 @@
                 }
             });
         },
+        position() {
+            const trigger = this.$refs.trigger;
+            const panel = this.$refs.panel;
+            if (!trigger) return;
+
+            const rect = trigger.getBoundingClientRect();
+            const panelHeight = panel ? panel.offsetHeight : 280;
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const spaceAbove = rect.top;
+            const openUp = spaceBelow < Math.min(panelHeight, 280) && spaceAbove > spaceBelow;
+
+            this.panelStyle = {
+                position: 'fixed',
+                left: rect.left + 'px',
+                width: rect.width + 'px',
+                top: openUp ? 'auto' : (rect.bottom + 4) + 'px',
+                bottom: openUp ? (window.innerHeight - rect.top + 4) + 'px' : 'auto',
+            };
+        },
+        toggle() {
+            this.open = !this.open;
+            if (!this.open) return;
+
+            this.$nextTick(() => {
+                this.position();
+                if (this.remote) this.onSearchInput();
+                this.$refs.searchInput?.focus();
+            });
+        },
+        close() {
+            this.open = false;
+            this.search = '';
+        },
+        onDocMousedown(event) {
+            if (!this.open) return;
+
+            const trigger = this.$refs.trigger;
+            const panel = this.$refs.panel;
+
+            if (trigger?.contains(event.target)) return;
+            if (panel?.contains(event.target)) return;
+
+            this.close();
+        },
+        onScroll(event) {
+            if (!this.open) return;
+            // Scroll di dalam panel tidak perlu reposisi.
+            if (this.$refs.panel?.contains(event.target)) return;
+
+            this.position();
+        },
         onSearchInput() {
-            this.open = true;
             if (!this.remote) return;
 
             const q = this.search.trim();
@@ -96,6 +149,7 @@
                 this.options = [];
             } finally {
                 this.loading = false;
+                this.$nextTick(() => this.position());
             }
         },
         select(o) {
@@ -110,15 +164,21 @@
                 }
             });
         }
-    }" class="relative" @click.outside="open = false">
+    }"
+    @mousedown.window="onDocMousedown($event)"
+    @scroll.window.passive="onScroll($event)"
+    @resize.window="open && position()"
+    @keydown.escape.window="open && close()"
+    class="relative">
         <input type="hidden" name="{{ $name }}" id="{{ $id }}" :value="value"
                @if($required) required @endif
                @disabled($disabled)
                x-ref="hidden">
 
         <button type="button"
+                x-ref="trigger"
                 @disabled($disabled)
-                @click="open = !open; if (open && remote) onSearchInput()"
+                @click="toggle()"
                 @class([
                     'w-full text-sm px-3 py-2 border rounded-md outline-none transition-colors bg-white text-left flex items-center justify-between gap-2',
                     'border-red-400 focus:ring-2 focus:ring-red-100 focus:border-red-400' => $error,
@@ -131,29 +191,31 @@
             </svg>
         </button>
 
-        <div x-show="open" x-cloak x-transition
-             class="absolute z-50 mt-1 w-full bg-white border border-gray-200 rounded-md shadow-lg max-h-64 overflow-auto">
-            <div class="p-2 border-b border-gray-100">
-                <input type="text" x-model="search" @input="onSearchInput()"
-                       placeholder="{{ $remote ? 'Ketik minimal '.$minChars.' karakter...' : 'Cari...' }}"
-                       class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md outline-none focus:border-sp-primary focus:ring-2 focus:ring-sp-primary/20"
-                       @click.stop>
-            </div>
-            <div class="py-1">
-                <template x-for="o in filtered" :key="o.value">
-                    <div class="px-3 py-1.5 text-sm cursor-pointer"
-                         :class="String(o.value) === String(value) ? 'bg-sp-primary/10 font-semibold text-sp-primary' : 'hover:bg-gray-50'"
-                         @click="select(o)" x-text="o.label"></div>
-                </template>
+        <template x-teleport="body">
+            <div x-show="open" x-cloak x-ref="panel" :style="panelStyle"
+                 x-transition.opacity.duration.100ms
+                 class="z-[100] bg-white border border-gray-200 rounded-md shadow-lg max-h-64 overflow-auto">
+                <div class="p-2 border-b border-gray-100 bg-white">
+                    <input type="text" x-model="search" x-ref="searchInput" @input="onSearchInput()"
+                           placeholder="{{ $remote ? 'Ketik minimal '.$minChars.' karakter...' : 'Cari...' }}"
+                           class="w-full text-sm px-2 py-1.5 border border-gray-300 rounded-md outline-none focus:border-sp-primary focus:ring-2 focus:ring-sp-primary/20">
+                </div>
+                <div class="py-1">
+                    <template x-for="o in filtered" :key="o.value">
+                        <div class="px-3 py-1.5 text-sm cursor-pointer"
+                             :class="String(o.value) === String(value) ? 'bg-sp-primary/10 font-semibold text-sp-primary' : 'hover:bg-gray-50'"
+                             @click="select(o)" x-text="o.label"></div>
+                    </template>
 
-                <div x-show="loading" class="px-3 py-2 text-xs text-gray-400">
-                    <i class="bi bi-arrow-repeat"></i> Mencari...
-                </div>
-                <div x-show="!loading && filtered.length === 0" class="px-3 py-2 text-xs text-gray-400">
-                    {{ $remote ? 'Ketik untuk mencari data.' : 'Tidak ada hasil' }}
+                    <div x-show="loading" class="px-3 py-2 text-xs text-gray-400">
+                        <i class="bi bi-arrow-repeat"></i> Mencari...
+                    </div>
+                    <div x-show="!loading && filtered.length === 0" class="px-3 py-2 text-xs text-gray-400">
+                        {{ $remote ? 'Ketik untuk mencari data.' : 'Tidak ada hasil' }}
+                    </div>
                 </div>
             </div>
-        </div>
+        </template>
     </div>
 
     @if($error)

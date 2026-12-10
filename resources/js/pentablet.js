@@ -125,16 +125,28 @@ function initPenTablet(root) {
         if (!modal || canvas.dataset.disabled === '1') return;
 
         modal.classList.remove('hidden');
-        modal.setAttribute('aria-hidden', 'false');
+        modal.removeAttribute('inert');
         document.body.classList.add('overflow-hidden');
         setModalError(false);
+
+        // Fokus dipindah ke dalam dialog agar pengguna keyboard/screen reader
+        // langsung berada di konteks yang benar.
+        window.requestAnimationFrame(function () {
+            (modal.querySelector('[data-pentablet-save]') || canvas).focus({ preventScroll: true });
+        });
     }
 
     function closeModal() {
         if (!modal) return;
 
+        // Jika fokus masih di dalam modal, kembalikan ke tombol pemicu SEBELUM
+        // elemen disembunyikan agar fokus tidak "hilang" di elemen tersembunyi.
+        if (modal.contains(document.activeElement)) {
+            (openBtn || canvas).focus({ preventScroll: true });
+        }
+
         modal.classList.add('hidden');
-        modal.setAttribute('aria-hidden', 'true');
+        modal.setAttribute('inert', '');
         document.body.classList.remove('overflow-hidden');
     }
 

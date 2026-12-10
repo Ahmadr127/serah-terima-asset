@@ -337,8 +337,14 @@ class AssetHandoverController extends Controller
      *
      * TTD hanya ditampilkan bila berkasnya tersedia; bila tidak ada, bagian
      * tanda tangan pihak tersebut tidak dibuatkan tempat sama sekali.
+     *
+     * Mode:
+     * - `download` (default): berkas diunduh (tombol Export PDF).
+     * - `inline`: berkas ditampilkan di tab baru sehingga bisa langsung
+     *   dicetak lewat viewer PDF browser (tombol Cetak) — bukan mencetak
+     *   HTML halaman aplikasi.
      */
-    public function exportPdf(int $handover, HandoverPdfService $pdfService)
+    public function exportPdf(Request $request, int $handover, HandoverPdfService $pdfService)
     {
         try {
             $response = $this->api->getHandover($handover);
@@ -355,7 +361,12 @@ class AssetHandoverController extends Controller
             ->setOption('isHtml5ParserEnabled', true)
             ->setOption('defaultFont', 'DejaVu Serif');
 
-        return $pdf->download($pdfService->filename($data));
+        $filename = $pdfService->filename($data);
+        $inline = $request->query('mode') === 'inline';
+
+        return $inline
+            ? $pdf->stream($filename, ['Attachment' => false])
+            : $pdf->download($filename);
     }
 
     public function attachment(int $handover)

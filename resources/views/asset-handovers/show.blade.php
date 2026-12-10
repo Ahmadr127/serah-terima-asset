@@ -29,10 +29,15 @@
                 <a href="{{ route('asset-handovers.pdf', $h['id']) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-red-600 hover:bg-red-700">
                     <i class="bi bi-file-earmark-pdf"></i> Export PDF
                 </a>
+                {{-- Cetak memakai PDF resmi yang sudah dibuat (mode inline),
+                     bukan window.print() pada HTML halaman. --}}
+                <a href="{{ route('asset-handovers.pdf', ['handover' => $h['id'], 'mode' => 'inline']) }}"
+                   target="_blank" rel="noopener"
+                   title="Buka PDF resmi di tab baru, lalu tekan tombol cetak pada viewer PDF"
+                   class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">
+                    <i class="bi bi-printer"></i> Cetak
+                </a>
             @endif
-            <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">
-                <i class="bi bi-printer"></i> Cetak
-            </button>
         </div>
     </div>
 
@@ -220,11 +225,4 @@
         Dokumen ini dibuat oleh sistem serah-terima-asset dan disimpan di assets_rs. Pemindahan PIC aset dilakukan secara atomik oleh assets_rs.
     </div>
 </div>
-
-<style>
-@media print {
-    .sidebar, nav, header, button, a[href="{{ route('asset-handovers.index') }}"] { display: none !important; }
-    body { background: white; }
-}
-</style>
 @endsection
