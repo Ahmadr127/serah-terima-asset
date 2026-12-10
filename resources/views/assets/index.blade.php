@@ -45,8 +45,8 @@
                 @php $a = is_array($row) ? (object) $row : $row; @endphp
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">{{ $a->asset_code ?? '—' }}</td>
-                    <td class="px-4 py-2.5">
-                        <div class="font-semibold text-gray-800">{{ $a->asset_name ?? '—' }}</div>
+                    <td class="px-4 py-2.5 max-w-[400px]">
+                        <div class="font-semibold text-gray-800 truncate">{{ $a->asset_name ?? '—' }}</div>
                         @if(!empty($a->serial_number))<div class="text-[11px] text-gray-400">SN: {{ $a->serial_number }}</div>@endif
                     </td>
                     <td class="px-4 py-2.5 text-xs">{{ $a->asset_type ?? '—' }}</td>

@@ -60,11 +60,20 @@ Route::middleware('auth')->group(function () {
     Route::middleware('permission:manage_handovers')->group(function () {
         Route::get('asset-handovers', [AssetHandoverController::class, 'index'])->name('asset-handovers.index');
         Route::get('asset-handovers/create', [AssetHandoverController::class, 'create'])->name('asset-handovers.create');
+        // Pencarian aset untuk x-searchable-select (JSON).
+        Route::get('asset-handovers/search-assets', [AssetHandoverController::class, 'searchAssets'])->name('asset-handovers.search-assets');
         Route::post('asset-handovers', [AssetHandoverController::class, 'store'])->name('asset-handovers.store');
         Route::get('asset-handovers/{handover}', [AssetHandoverController::class, 'show'])->name('asset-handovers.show')->whereNumber('handover');
         Route::get('asset-handovers/{handover}/attachment', [AssetHandoverController::class, 'attachment'])->name('asset-handovers.attachment')->whereNumber('handover');
-        // TTD pemberi disimpan lokal (assets_rs tidak punya field TTD).
-        Route::get('asset-handovers/{handover}/signature', [AssetHandoverController::class, 'signature'])->name('asset-handovers.signature')->whereNumber('handover');
+        // TTD PIC lama & PIC baru disimpan lokal (assets_rs tidak punya field TTD).
+        Route::get('asset-handovers/{handover}/signature/{role?}', [AssetHandoverController::class, 'signature'])
+            ->name('asset-handovers.signature')
+            ->whereNumber('handover')
+            ->whereIn('role', ['pic_lama', 'pic_baru']);
+        // Export PDF Berita Acara Serah Terima (kop resmi + TTD bila ada).
+        Route::get('asset-handovers/{handover}/pdf', [AssetHandoverController::class, 'exportPdf'])
+            ->name('asset-handovers.pdf')
+            ->whereNumber('handover');
     });
 
     // Role Management routes
@@ -88,6 +97,7 @@ Route::middleware('auth')->group(function () {
         Route::get('directory-users', [DirectoryUserController::class, 'index'])->name('directory-users.index');
         Route::get('directory-users/{directoryUser}', [DirectoryUserController::class, 'show'])->name('directory-users.show')->whereNumber('directoryUser');
         Route::get('units', [UnitDirectoryController::class, 'index'])->name('units.index');
+        Route::get('units/{unit}', [UnitDirectoryController::class, 'show'])->name('units.show')->whereNumber('unit');
     });
 
 });

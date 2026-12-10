@@ -8,7 +8,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * Tanda tangan pemberi pada dokumen serah terima.
+ * Tanda tangan pihak pada dokumen serah terima (PIC lama / PIC baru).
  *
  * Dokumen serah terima sendiri disimpan di assets_rs. TTD tidak bisa dikirim
  * ke sana (API-nya tidak punya field TTD), jadi file PNG disimpan di disk
@@ -18,7 +18,17 @@ use Illuminate\Support\Facades\Storage;
  */
 class HandoverSignature extends Model
 {
-    public const ROLE_GIVER = 'pemberi';
+    /** PIC lama yang menyerahkan aset. */
+    public const ROLE_GIVER = 'pic_lama';
+
+    /** PIC baru yang menerima aset. */
+    public const ROLE_RECEIVER = 'pic_baru';
+
+    /** Label role untuk tampilan. */
+    public const ROLE_LABELS = [
+        self::ROLE_GIVER => 'PIC Lama',
+        self::ROLE_RECEIVER => 'PIC Baru',
+    ];
 
     /** Disk penyimpanan berkas tanda tangan (privat, bukan URL publik). */
     public const DISK = 'local';
@@ -62,6 +72,12 @@ class HandoverSignature extends Model
         return $this->signed_at
             ? Carbon::parse($this->signed_at)->translatedFormat('d F Y H:i')
             : '—';
+    }
+
+    /** Label role penanda tangan (PIC lama / PIC baru). */
+    public function roleLabel(): string
+    {
+        return self::ROLE_LABELS[$this->signer_role] ?? ucfirst((string) $this->signer_role);
     }
 
     /** Apakah berkas PNG masih ada di disk. */

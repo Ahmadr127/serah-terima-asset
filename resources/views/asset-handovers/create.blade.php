@@ -3,6 +3,42 @@
 @section('title', 'Buat Serah Terima Aset')
 
 @section('content')
+@php
+    $userOptions = $users->map(function ($u) {
+        $uid = $u->id ?? null;
+        $label = $u->nama_lengkap ?? $u->name ?? $u->username ?? 'User #'.$uid;
+        $extra = trim(($u->nip ?? '').(($u->nip && ($u->nama_unit ?? null)) ? ' · ' : '').($u->nama_unit ?? ''));
+
+        return [
+            'value' => $uid,
+            'label' => $label.(($extra !== '') ? ' ('.$extra.')' : ''),
+            'name' => $label,
+            'unit' => $u->nama_unit ?? '',
+            'unitCode' => $u->kode_unit ?? '',
+        ];
+    })->filter(fn ($o) => $o['value'] !== null && $o['value'] !== '')->values();
+
+    $conditionOptions = collect([['value' => '', 'label' => '-- Tidak diubah --']])
+        ->merge(collect($options['conditions'] ?? [])->map(fn ($opt) => [
+            'value' => $opt['id'],
+            'label' => $opt['name'] ?? $opt['label'] ?? ('#'.$opt['id']),
+        ]))
+        ->values();
+
+    $statusOptions = collect([['value' => '', 'label' => '-- Tidak diubah --']])
+        ->merge(collect($options['statuses'] ?? [])->map(fn ($opt) => [
+            'value' => $opt['id'],
+            'label' => $opt['name'] ?? $opt['label'] ?? ('#'.$opt['id']),
+        ]))
+        ->values();
+
+    $assetLabel = $asset
+        ? $asset->asset_code.' — '.$asset->asset_name.' (PIC: '.($asset->pic_name ?: '—').')'
+        : null;
+
+    $picLamaName = $asset?->pic_name ?: 'PIC lama';
+    $picLamaNip = $asset?->pic_nip;
+@endphp
 <div class="w-full space-y-4">
     <div class="flex items-center justify-between gap-3">
         <div>
@@ -10,7 +46,7 @@
                 <i class="bi bi-arrow-left"></i> Kembali
             </a>
             <h1 class="text-xl font-bold text-gray-800 mt-1">Buat Serah Terima Aset</h1>
-            <p class="text-sm text-gray-500">Dokumen akan dibuat melalui API <code>assets_rs</code>. PIC penerima diambil dari <code>db_user</code>.</p>
+            <p class="text-sm text-gray-500">Dokumen dibuat melalui API <code>assets_rs</code>. PIC Lama dari aset, PIC Baru dipilih dari <code>db_user</code>.</p>
         </div>
     </div>
 
@@ -25,64 +61,53 @@
         </div>
     @endif
 
-    {{-- 1) Pilih aset --}}
+    {{-- 1) Pilih aset: searchable select dengan pencarian langsung ke assets_rs --}}
     <x-card>
         <x-slot name="title">1. Pilih Aset (sumber: assets_rs)</x-slot>
-        <form method="GET" action="{{ route('asset-handovers.create') }}" class="flex flex-wrap gap-2 items-end">
-            <div class="flex-1 min-w-[240px]">
-                <label class="block text-xs font-semibold text-gray-600 mb-1">Cari aset (kode / nama / no inventaris)</label>
-                <input type="text" name="q" value="{{ $assetSearch }}" placeholder="Contoh: FAPK/726 atau PC RAKITAN..."
-                       class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-sp-primary/30">
+        <x-slot name="subtitle">Ketik kode, nama, atau nomor inventaris. Hasil diambil langsung dari API assets_rs.</x-slot>
+
+        <form method="GET" action="{{ route('asset-handovers.create') }}" class="flex flex-wrap gap-2 items-end" id="asset-search-form">
+            <div class="flex-1 min-w-[280px]">
+                <x-searchable-select
+                    name="external_id"
+                    label="Aset"
+                    :options="[]"
+                    :selected="old('external_id', $asset?->external_id)"
+                    :selected-label="$assetLabel"
+                    :remote="route('asset-handovers.search-assets')"
+                    :min-chars="2"
+                    placeholder="-- Cari dan pilih aset --"
+                    :required="true"
+                    {{-- hint="Ketik minimal 2 karakter, lalu pilih salah satu hasil." --}}
+                    class="mb-0"
+                />
             </div>
-            <button class="px-3 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">Cari Aset</button>
+            <button class="px-3 py-2 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">Pilih Aset</button>
+            @if($asset)
+                <a href="{{ route('asset-handovers.create') }}" class="px-3 py-2 text-sm font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">Reset</a>
+            @endif
         </form>
 
-        @if($assetSearchError)
-            <div class="mt-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">{{ $assetSearchError }}</div>
-        @endif
-
-        @if($assetSearch !== '' && !$asset)
-            <div class="mt-3">
-                <x-table :columns="['Kode', 'Nama Aset', 'PIC Saat Ini', 'Aksi']" empty="Tidak ada aset cocok.">
-                    @foreach($assetResults as $a)
-                        @php
-                            $aArr = is_array($a) ? $a : (array) $a;
-                            $extId = $aArr['external_id'] ?? $aArr['id'] ?? null;
-                        @endphp
-                        <tr class="hover:bg-gray-50">
-                            <td class="px-3 py-2 font-mono text-xs">{{ $aArr['asset_code'] ?? $aArr['kode_manual'] ?? $aArr['kode'] ?? '—' }}</td>
-                            <td class="px-3 py-2">{{ $aArr['asset_name'] ?? $aArr['nama_asset'] ?? '—' }}</td>
-                            <td class="px-3 py-2 text-xs text-gray-600">{{ $aArr['pic_name'] ?? $aArr['pic'] ?? '—' }}</td>
-                            <td class="px-3 py-2 text-right">
-                                @if($extId)
-                                    <a href="{{ route('asset-handovers.create', ['external_id' => $extId]) }}" class="inline-flex px-2 py-1 text-xs font-semibold text-white bg-emerald-600 rounded hover:bg-emerald-700">Pilih</a>
-                                @endif
-                            </td>
-                        </tr>
-                    @endforeach
-                </x-table>
-                <p class="mt-1 text-xs text-gray-500">Menampilkan maksimal 10 hasil pertama. Persempit pencarian bila aset belum terlihat.</p>
-            </div>
+        @if($assetError)
+            <div class="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $assetError }}</div>
         @endif
 
         @if($asset)
             <div class="mt-4 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3">
                 <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <div class="text-xs font-semibold text-emerald-700 uppercase">Aset dipilih</div>
+                    <div class="min-w-0">
+                        {{-- <div class="text-xs font-semibold text-emerald-700 uppercase">Aset dipilih</div> --}}
                         <div class="text-sm font-semibold text-gray-800 mt-1">{{ $asset->asset_name }}</div>
-                        <div class="text-xs text-gray-600 font-mono">{{ $asset->asset_code }} @if($asset->inventory_number) · No. Inventaris: {{ $asset->inventory_number }} @endif</div>
-                        <div class="text-xs text-gray-600 mt-1">PIC saat ini (snapshot lokal): <span class="font-semibold">{{ $asset->pic_name ?: '—' }}</span></div>
-                        <div class="text-[11px] text-gray-400 mt-1">external_id (assets_rs): {{ $asset->external_id }}</div>
+                        <div class="text-xs text-gray-600 font-mono">{{ $asset->asset_code }} @if($asset->asset_number) · No. Inventaris: {{ $asset->asset_number }} @endif</div>
+                        <div class="text-xs text-gray-600 mt-1">PIC Lama saat ini: <span class="font-semibold">{{ $asset->pic_name ?: '—' }}</span></div>
+                        {{-- <div class="text-[11px] text-gray-400 mt-1">external_id (assets_rs): {{ $asset->external_id }}</div> --}}
                     </div>
-                    <a href="{{ route('asset-handovers.create') }}" class="text-xs text-gray-500 hover:text-gray-700 underline">Ganti</a>
+                    <a href="{{ route('asset-handovers.create') }}" class="flex-shrink-0 text-xs text-gray-500 hover:text-gray-700 underline">Ganti</a>
                 </div>
             </div>
-        @elseif($assetError)
-            <div class="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{{ $assetError }}</div>
         @else
-            <p class="mt-3 text-xs text-gray-500">Cari lalu pilih aset. Aset yang dipilih akan disinkronkan ke snapshot lokal sebelum form serah terima dikirim ke assets_rs.</p>
-        @endif
+            <p class="mt-3 text-xs text-gray-500">Aset yang dipilih akan disinkronkan ke snapshot lokal sebelum dokumen serah terima dikirim ke assets_rs.</p>
+        @endif 
     </x-card>
 
     {{-- 2) Form serah terima --}}
@@ -92,8 +117,6 @@
         <form method="POST" action="{{ route('asset-handovers.store') }}" enctype="multipart/form-data" class="space-y-4" id="handover-form">
             @csrf
             <input type="hidden" name="external_id" value="{{ old('external_id', $asset?->external_id) }}">
-            {{-- TTD pemberi: diisi dari kanvas tablet sebelum form dikirim. --}}
-            <input type="hidden" name="signature_data" id="signature_data" value="{{ old('signature_data') }}">
 
             @if(!$asset)
                 <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-3 text-sm text-gray-600">
@@ -103,62 +126,53 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">PIC Penerima (db_user) <span class="text-red-500">*</span></label>
-                    <select name="to_user_id" id="to_user_id" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" {{ !$asset ? 'disabled' : '' }} required>
-                        <option value="" data-unit="" data-unit-code="">-- Pilih PIC penerima --</option>
-                        @foreach($users as $u)
-                            @php
-                                $uid = $u->id ?? null;
-                                $label = ($u->nama_lengkap ?? $u->name ?? $u->username ?? 'User #'.$uid);
-                                $extra = trim(($u->nip ?? '') . (($u->nip && ($u->nama_unit ?? null)) ? ' · ' : '') . ($u->nama_unit ?? ''));
-                            @endphp
-                            @if($uid)
-                                <option value="{{ $uid }}"
-                                        data-unit="{{ $u->nama_unit ?? '' }}"
-                                        data-unit-code="{{ $u->kode_unit ?? '' }}"
-                                        @selected((string)old('to_user_id') === (string)$uid)>
-                                    {{ $label }}@if($extra) ({{ $extra }})@endif
-                                </option>
-                            @endif
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="to_user_id"
+                        label="PIC Baru (db_user)"
+                        :options="$userOptions"
+                        :selected="old('to_user_id')"
+                        placeholder="-- Pilih PIC Baru --"
+                        :required="true"
+                        :disabled="!$asset"
+                        hint="Sumber: db_user (read-only). ID dikirim sebagai to_user_id ke assets_rs."
+                    />
                     @if($usersError)
-                        <p class="mt-1 text-xs text-amber-700">Gagal memuat user db_user: {{ $usersError }}</p>
-                    @else
-                        <p class="mt-1 text-xs text-gray-500">Sumber user: db_user (read-only). ID dikirim sebagai <code>to_user_id</code> ke assets_rs.</p>
+                        <p class="-mt-2 mb-2 text-xs text-amber-700">Gagal memuat user db_user: {{ $usersError }}</p>
                     @endif
                 </div>
 
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Unit PIC Penerima</label>
+                    <label class="block text-sm font-semibold text-gray-700 mb-1">Unit PIC Baru</label>
                     <input type="text" id="to_unit_display" value="" readonly
-                           placeholder="Terisi otomatis dari unit PIC penerima"
+                           placeholder="Terisi otomatis dari unit PIC Baru"
                            class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-gray-100 text-gray-700 cursor-not-allowed">
-                    <p class="mt-1 text-xs text-gray-500">Diambil dari <code>db_user.users.unit_id</code> milik PIC penerima (tidak dapat diubah).</p>
+                    <p class="mt-1 text-xs text-gray-500">Diambil dari <code>db_user.users.unit_id</code> milik PIC Baru (tidak dapat diubah).</p>
                 </div>
 
                 <x-input name="handover_date" label="Tanggal Serah Terima" type="date" :required="true" :value="old('handover_date', now()->toDateString())" />
 
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Kondisi (opsional)</label>
-                    <select name="condition_id" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" {{ !$asset ? 'disabled' : '' }}>
-                        <option value="">-- Tidak diubah --</option>
-                        @foreach(($options['conditions'] ?? []) as $opt)
-                            <option value="{{ $opt['id'] }}" @selected((string)old('condition_id') === (string)$opt['id'])>{{ $opt['name'] ?? $opt['label'] ?? ('#'.$opt['id']) }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="condition_id"
+                        label="Kondisi (opsional)"
+                        :options="$conditionOptions"
+                        :selected="old('condition_id')"
+                        placeholder="-- Tidak diubah --"
+                        :disabled="!$asset"
+                    />
                 </div>
 
                 <div>
-                    <label class="block text-sm font-semibold text-gray-700 mb-1">Status Aset (opsional)</label>
-                    <select name="status_id" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md bg-white" {{ !$asset ? 'disabled' : '' }}>
-                        <option value="">-- Tidak diubah --</option>
-                        @foreach(($options['statuses'] ?? []) as $opt)
-                            <option value="{{ $opt['id'] }}" @selected((string)old('status_id') === (string)$opt['id'])>{{ $opt['name'] ?? $opt['label'] ?? ('#'.$opt['id']) }}</option>
-                        @endforeach
-                    </select>
+                    <x-searchable-select
+                        name="status_id"
+                        label="Status Aset (opsional)"
+                        :options="$statusOptions"
+                        :selected="old('status_id')"
+                        placeholder="-- Tidak diubah --"
+                        :disabled="!$asset"
+                    />
                     @if($optionsError)
-                        <p class="mt-1 text-xs text-amber-700">Opsi assets_rs tidak lengkap: {{ $optionsError }}</p>
+                        <p class="-mt-2 mb-2 text-xs text-amber-700">Opsi assets_rs tidak lengkap: {{ $optionsError }}</p>
                     @endif
                 </div>
 
@@ -173,44 +187,76 @@
                 <textarea name="notes" rows="3" class="w-full px-3 py-2 text-sm border border-gray-300 rounded-md" placeholder="Catatan serah terima (opsional)" {{ !$asset ? 'disabled' : '' }}>{{ old('notes') }}</textarea>
             </div>
 
-            {{-- 3) Tanda tangan pemberi (tablet) --}}
-            <div class="rounded-lg border border-gray-200 overflow-hidden" id="signature-panel">
-                <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-gray-50 border-b border-gray-200">
-                    <div class="min-w-0">
-                        <h6 class="font-bold text-sp-navy">
-                            <i class="bi bi-pen"></i> Tanda Tangan Pemberi
-                        </h6>
-                        <p class="text-xs text-gray-500 mt-0.5">
-                            Pemberi: <span class="font-semibold">{{ $asset->pic_name ?? 'PIC lama' }}</span>
-                            @if($asset?->pic_nip) <span class="text-gray-400">({{ $asset->pic_nip }})</span> @endif
-                            — tanda tangan langsung di area di bawah memakai layar sentuh / mouse.
-                        </p>
-                    </div>
-                    <button type="button" id="signature-clear"
-                            class="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50"
-                            {{ !$asset ? 'disabled' : '' }}>
-                        <i class="bi bi-eraser"></i> Hapus
-                    </button>
+            {{-- 3) Tanda tangan pemberi: pilih PIC Lama dan/atau PIC Baru --}}
+            <div class="rounded-lg border border-gray-200" id="ttd-section">
+                <div class="border-b border-gray-100 px-4 py-3">
+                    <h6 class="font-bold text-sp-navy"><i class="bi bi-pen"></i> Tanda Tangan Pemberi</h6>
+                    <p class="text-xs text-gray-500 mt-0.5">Centang pihak yang menandatangani, lalu isi tanda tangannya pada panel yang aktif.</p>
                 </div>
 
-                <div class="p-4">
-                    <div class="rounded-md border-2 border-dashed border-gray-300 bg-white">
-                        <canvas id="signature-canvas" width="1200" height="400"
-                                class="block w-full h-auto touch-none cursor-crosshair rounded-md"
-                                data-disabled="{{ !$asset ? '1' : '0' }}"
-                                style="touch-action: none;"></canvas>
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
-                        <p class="text-xs text-gray-500">Tanda tangan disimpan sebagai berkas PNG dan ditautkan ke dokumen serah terima.</p>
-                        <p id="signature-error" class="hidden text-xs font-semibold text-red-600">
-                            <i class="bi bi-exclamation-circle"></i> Tanda tangan pemberi belum diisi.
-                        </p>
-                    </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 px-4 py-3 border-b border-gray-100">
+                    <label class="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50 {{ !$asset ? 'opacity-60' : '' }}">
+                        <input type="checkbox" name="ttd_pic_lama" id="ttd_pic_lama" value="1"
+                               class="mt-0.5 h-4 w-4 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/30"
+                               @checked(old('ttd_pic_lama', $asset ? true : false))
+                               {{ !$asset ? 'disabled' : '' }}>
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-gray-800">TTD PIC Lama</span>
+                            <span class="block text-xs text-gray-500 truncate">{{ $picLamaName }}</span>
+                        </span>
+                    </label>
+
+                    <label class="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50 {{ !$asset ? 'opacity-60' : '' }}">
+                        <input type="checkbox" name="ttd_pic_baru" id="ttd_pic_baru" value="1"
+                               class="mt-0.5 h-4 w-4 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/30"
+                               @checked(old('ttd_pic_baru'))
+                               {{ !$asset ? 'disabled' : '' }}>
+                        <span class="min-w-0">
+                            <span class="block text-sm font-semibold text-gray-800">TTD PIC Baru</span>
+                            <span class="block text-xs text-gray-500 truncate" id="ttd_pic_baru_name">PIC Baru yang dipilih di atas</span>
+                        </span>
+                    </label>
+                </div>
+
+                <div class="p-4 space-y-3">
+                    <x-pentablet
+                        name="signature_pic_lama"
+                        :value="old('signature_pic_lama')"
+                        :disabled="!$asset"
+                        :required="true"
+                        gate="ttd_pic_lama"
+                        title="Tanda Tangan PIC Lama"
+                    >
+                        <x-slot name="description">
+                            PIC Lama:
+                            <span class="font-semibold">{{ $picLamaName }}</span>
+                            @if($picLamaNip)
+                                <span class="text-gray-400">({{ $picLamaNip }})</span>
+                            @endif
+                        </x-slot>
+                    </x-pentablet>
+
+                    <x-pentablet
+                        name="signature_pic_baru"
+                        :value="old('signature_pic_baru')"
+                        :disabled="!$asset"
+                        :required="true"
+                        gate="ttd_pic_baru"
+                        title="Tanda Tangan PIC Baru"
+                    >
+                        <x-slot name="description">
+                            PIC Baru: <span class="font-semibold" id="to_user_display">—</span>
+                        </x-slot>
+                    </x-pentablet>
+
+                    <p id="ttd-gate-error" class="hidden text-xs font-semibold text-red-600">
+                        <i class="bi bi-exclamation-circle"></i> Centang minimal satu: TTD PIC Lama atau TTD PIC Baru.
+                    </p>
                 </div>
             </div>
 
             <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                <strong>Perhatian:</strong> aksi ini akan membuat dokumen serah terima di <code>assets_rs</code> dan <strong>memindahkan PIC aset</strong> ke penerima yang dipilih (atomik di assets_rs).
+                <strong>Perhatian:</strong> aksi ini akan membuat dokumen serah terima di <code>assets_rs</code> dan <strong>memindahkan PIC aset</strong> ke PIC Baru yang dipilih (atomik di assets_rs).
             </div>
 
             <div class="flex items-center gap-2 pt-2 border-t border-gray-100">
@@ -226,119 +272,55 @@
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    /* ---------- Unit PIC penerima: auto-fill read-only ---------- */
-    const picSelect = document.getElementById('to_user_id');
-    const unitInput = document.getElementById('to_unit_display');
+/* ---------- Unit & nama PIC Baru: auto-fill tampilan ---------- */
+/* x-searchable-select mengirim CustomEvent `change` pada hidden input,
+   lengkap dengan data opsi (unit & kode unit). Listener didaftarkan lebih
+   awal agar event inisialisasi Alpine (saat old value ada) juga tertangkap. */
+document.addEventListener('change', function (event) {
+    if (!event.target || event.target.id !== 'to_user_id') return;
 
-    function syncUnit() {
-        if (!picSelect || !unitInput) return;
-        const opt = picSelect.options[picSelect.selectedIndex];
-        const namaUnit = opt ? (opt.dataset.unit || '') : '';
-        const kodeUnit = opt ? (opt.dataset.unitCode || '') : '';
+    const selected = (event.detail && event.detail.option) ? event.detail.option : {};
+
+    const unitInput = document.getElementById('to_unit_display');
+    if (unitInput) {
+        const namaUnit = selected.unit || '';
+        const kodeUnit = selected.unitCode || '';
+
         unitInput.value = namaUnit
             ? (kodeUnit ? namaUnit + ' (' + kodeUnit + ')' : namaUnit)
             : '';
     }
 
-    if (picSelect) {
-        picSelect.addEventListener('change', syncUnit);
-        syncUnit();
-    }
+    const picBaruName = selected.name || selected.label || '—';
 
-    /* ---------- Kanvas tanda tangan (pointer events, tablet friendly) ---------- */
-    const canvas = document.getElementById('signature-canvas');
-    const hidden = document.getElementById('signature_data');
-    const clearBtn = document.getElementById('signature-clear');
-    const errorBox = document.getElementById('signature-error');
+    const nameLabel = document.getElementById('to_user_display');
+    if (nameLabel) nameLabel.textContent = picBaruName;
+
+    const checkboxHint = document.getElementById('ttd_pic_baru_name');
+    if (checkboxHint) checkboxHint.textContent = picBaruName;
+});
+
+/* ---------- Minimal satu checkbox TTD harus dicentang ---------- */
+document.addEventListener('DOMContentLoaded', function () {
     const form = document.getElementById('handover-form');
+    if (!form) return;
 
-    if (!canvas) return;
+    const lama = document.getElementById('ttd_pic_lama');
+    const baru = document.getElementById('ttd_pic_baru');
+    const error = document.getElementById('ttd-gate-error');
 
-    const ctx = canvas.getContext('2d');
-    ctx.lineWidth = 3;
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#111827';
+    if (!lama || !baru) return;
 
-    let drawing = false;
-    let dirty = false;
-
-    // Pulihkan TTD bila form dikembalikan karena error validasi server.
-    if (hidden && hidden.value) {
-        const img = new Image();
-        img.onload = function () {
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-            dirty = true;
-        };
-        img.src = hidden.value;
-    }
-
-    function pointFrom(event) {
-        const rect = canvas.getBoundingClientRect();
-        return {
-            x: (event.clientX - rect.left) * (canvas.width / rect.width),
-            y: (event.clientY - rect.top) * (canvas.height / rect.height),
-        };
-    }
-
-    canvas.addEventListener('pointerdown', function (event) {
-        if (canvas.dataset.disabled === '1') return;
-        event.preventDefault();
-        drawing = true;
-        canvas.setPointerCapture(event.pointerId);
-        const p = pointFrom(event);
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        // Titik tunggal tetap terlihat.
-        ctx.lineTo(p.x + 0.1, p.y + 0.1);
-        ctx.stroke();
-        dirty = true;
-        if (errorBox) errorBox.classList.add('hidden');
-    });
-
-    canvas.addEventListener('pointermove', function (event) {
-        if (!drawing) return;
-        event.preventDefault();
-        const p = pointFrom(event);
-        ctx.lineTo(p.x, p.y);
-        ctx.stroke();
-    });
-
-    function endStroke(event) {
-        if (!drawing) return;
-        drawing = false;
-        if (event && event.pointerId !== undefined && canvas.hasPointerCapture(event.pointerId)) {
-            canvas.releasePointerCapture(event.pointerId);
+    form.addEventListener('submit', function (event) {
+        if (lama.checked || baru.checked) {
+            if (error) error.classList.add('hidden');
+            return;
         }
-    }
 
-    canvas.addEventListener('pointerup', endStroke);
-    canvas.addEventListener('pointercancel', endStroke);
-    canvas.addEventListener('pointerleave', endStroke);
-
-    if (clearBtn) {
-        clearBtn.addEventListener('click', function () {
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            dirty = false;
-            if (hidden) hidden.value = '';
-        });
-    }
-
-    if (form) {
-        form.addEventListener('submit', function (event) {
-            if (!dirty) {
-                event.preventDefault();
-                if (errorBox) errorBox.classList.remove('hidden');
-                document.getElementById('signature-panel')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
-
-            if (hidden) {
-                hidden.value = canvas.toDataURL('image/png');
-            }
-        });
-    }
+        event.preventDefault();
+        if (error) error.classList.remove('hidden');
+        document.getElementById('ttd-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
 });
 </script>
 @endpush

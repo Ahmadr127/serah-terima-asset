@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use App\Models\HandoverSignature;
+use App\Services\HandoverPdfService;
 use App\Services\HandoverSignatureService;
 use App\Services\Integration\AssetsApiClient;
 use App\Services\Integration\AssetsApiException;
 use App\Services\Integration\DbUserService;
 use App\Services\Integration\InventoryService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class AssetHandoverController extends Controller
 {
@@ -108,22 +111,49 @@ class AssetHandoverController extends Controller
             }
         }
 
-        $assetSearch = trim((string) $request->query('q', ''));
-        $assetResults = collect();
-        $assetSearchError = null;
-        if ($assetSearch !== '' && $externalId <= 0) {
-            try {
-                $result = $this->inventory->list(['search' => $assetSearch, 'per_page' => 10]);
-                $assetResults = collect($result['assets']->items());
-            } catch (\Throwable $e) {
-                $assetSearchError = $e->getMessage();
-            }
-        }
-
         return view('asset-handovers.create', compact(
             'users', 'usersError', 'options', 'optionsError',
-            'asset', 'assetError', 'assetSearch', 'assetResults', 'assetSearchError'
+            'asset', 'assetError'
         ));
+    }
+
+    /**
+     * Pencarian aset untuk komponen `x-searchable-select` (JSON).
+     *
+     * Mengembalikan maksimal 15 hasil agar dropdown tetap ringan. Dipakai
+     * pada langkah "Pilih Aset" di form serah terima.
+     */
+    public function searchAssets(Request $request)
+    {
+        $term = trim((string) $request->query('q', ''));
+
+        if (mb_strlen($term) < 2) {
+            return response()->json(['data' => []]);
+        }
+
+        try {
+            $result = $this->inventory->list(['search' => $term, 'per_page' => 15]);
+        } catch (\Throwable $e) {
+            return response()->json(['data' => [], 'message' => $e->getMessage()], 200);
+        }
+
+        $data = collect($result['assets']->items())->map(function ($a) {
+            $a = is_array($a) ? (object) $a : $a;
+            $extId = $a->external_id ?? null;
+            $code = $a->asset_code ?? '—';
+            $name = $a->asset_name ?? '—';
+            $pic = $a->pic_name ?? '—';
+
+            return [
+                'value' => (string) $extId,
+                'label' => $code.' — '.$name.' (PIC: '.$pic.')',
+                'name' => $name,
+                'code' => $code,
+                'pic' => $pic,
+            ];
+        })->filter(fn ($o) => $o['value'] !== '')->values()->all();
+
+        return response()->json(['data' => $data]);
     }
 
     public function store(Request $request)
@@ -136,13 +166,28 @@ class AssetHandoverController extends Controller
             'status_id' => ['nullable', 'integer'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'attachment' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
-            // TTD pemberi dari kanvas tablet (data URL PNG).
-            'signature_data' => ['required', 'string', 'max:2000000'],
+            // Checkbox penentu TTD mana yang dipakai.
+            'ttd_pic_lama' => ['nullable', 'boolean'],
+            'ttd_pic_baru' => ['nullable', 'boolean'],
+            // TTD dari kanvas tablet (data URL PNG). PIC Lama = penyerah,
+            // PIC Baru = penerima. Wajib bila checkbox-nya dicentang.
+            'signature_pic_lama' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_lama,1'],
+            'signature_pic_baru' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_baru,1'],
         ], [
             'external_id.required' => 'Pilih aset terlebih dahulu.',
-            'to_user_id.required' => 'Pilih PIC penerima.',
-            'signature_data.required' => 'Tanda tangan pemberi wajib diisi.',
+            'to_user_id.required' => 'Pilih PIC Baru.',
+            'signature_pic_lama.required_if' => 'TTD PIC lama dicentang, tetapi tanda tangannya belum diisi.',
+            'signature_pic_baru.required_if' => 'TTD PIC baru dicentang, tetapi tanda tangannya belum diisi.',
         ]);
+
+        $ttdPicLama = (bool) ($data['ttd_pic_lama'] ?? false);
+        $ttdPicBaru = (bool) ($data['ttd_pic_baru'] ?? false);
+
+        if (! $ttdPicLama && ! $ttdPicBaru) {
+            throw ValidationException::withMessages([
+                'ttd_pic_lama' => 'Pilih minimal satu tanda tangan: PIC lama atau PIC baru.',
+            ]);
+        }
 
         $payload = [
             'to_user_id' => (int) $data['to_user_id'],
@@ -182,19 +227,41 @@ class AssetHandoverController extends Controller
             // best effort
         }
 
-        // Simpan TTD pemberi. Dokumen sudah tersimpan di assets_rs, jadi
-        // kegagalan di sini TIDAK membatalkan dokumen — hanya diberi peringatan.
-        $signatureWarning = null;
+        // Simpan TTD PIC lama dan PIC baru. Dokumen sudah tersimpan di
+        // assets_rs, jadi kegagalan di sini TIDAK membatalkan dokumen — hanya
+        // diberi peringatan.
+        $signatureWarnings = [];
         if ($handoverId) {
-            try {
-                $this->signatures->save(
-                    (int) $handoverId,
-                    $data['signature_data'],
-                    $this->signerFromHandover($handover, (int) $data['external_id']),
-                    Auth::id()
-                );
-            } catch (\Throwable $e) {
-                $signatureWarning = 'Dokumen tersimpan, tetapi tanda tangan gagal disimpan: '.$e->getMessage();
+            $signatureJobs = [
+                HandoverSignature::ROLE_GIVER => [
+                    'enabled' => $ttdPicLama,
+                    'data' => $data['signature_pic_lama'] ?? null,
+                    'signer' => $this->signerFromParty($handover['from'] ?? [], (int) $data['external_id']),
+                ],
+                HandoverSignature::ROLE_RECEIVER => [
+                    'enabled' => $ttdPicBaru,
+                    'data' => $data['signature_pic_baru'] ?? null,
+                    'signer' => $this->signerFromParty($handover['to'] ?? [], (int) $data['external_id']),
+                ],
+            ];
+
+            foreach ($signatureJobs as $role => $job) {
+                if (! $job['enabled'] || ! $this->signatures->isFilled($job['data'])) {
+                    continue;
+                }
+
+                try {
+                    $this->signatures->save(
+                        (int) $handoverId,
+                        $job['data'],
+                        $job['signer'],
+                        $role,
+                        Auth::id(),
+                        'signature_'.$role,
+                    );
+                } catch (\Throwable $e) {
+                    $signatureWarnings[] = 'TTD '.(HandoverSignature::ROLE_LABELS[$role] ?? $role).' gagal disimpan: '.$e->getMessage();
+                }
             }
         }
 
@@ -204,27 +271,25 @@ class AssetHandoverController extends Controller
             ? redirect()->route('asset-handovers.show', $handoverId)
             : redirect()->route('asset-handovers.index');
 
-        return $signatureWarning
-            ? $redirect->with('success', $message)->with('warning', $signatureWarning)
+        return $signatureWarnings !== []
+            ? $redirect->with('success', $message)->with('warning', implode(' ', $signatureWarnings))
             : $redirect->with('success', $message);
     }
 
     /**
-     * Data penanda tangan (pemberi = PIC lama) dari respons assets_rs.
+     * Data penanda tangan dari salah satu pihak pada respons assets_rs.
      *
-     * @param  array<string, mixed>  $handover
+     * @param  array<string, mixed>  $party  `from` (PIC lama) atau `to` (PIC baru)
      * @return array<string, mixed>
      */
-    private function signerFromHandover(array $handover, int $assetExternalId): array
+    private function signerFromParty(array $party, int $assetExternalId): array
     {
-        $from = $handover['from'] ?? [];
-
         return [
             'asset_external_id' => $assetExternalId,
-            'signer_user_id' => $from['user_id'] ?? $from['id'] ?? null,
-            'signer_name' => (string) ($from['nama'] ?? ''),
-            'signer_nip' => $from['nip'] ?? null,
-            'signer_unit' => $from['unit'] ?? null,
+            'signer_user_id' => $party['user_id'] ?? $party['id'] ?? null,
+            'signer_name' => (string) ($party['nama'] ?? ''),
+            'signer_nip' => $party['nip'] ?? null,
+            'signer_unit' => $party['unit'] ?? null,
         ];
     }
 
@@ -239,14 +304,22 @@ class AssetHandoverController extends Controller
 
         return view('asset-handovers.show', [
             'handover' => $data,
-            'signature' => $this->signatures->findByHandover($handover),
+            'signatures' => $this->signatures->allForHandover($handover),
         ]);
     }
 
-    /** Tampilkan berkas PNG tanda tangan (privat, hanya untuk user terautentikasi). */
-    public function signature(int $handover)
+    /**
+     * Tampilkan berkas PNG tanda tangan (privat, hanya untuk user terautentikasi).
+     *
+     * `$role` opsional; bila kosong dipakai TTD pemberi agar URL lama tetap valid.
+     */
+    public function signature(int $handover, ?string $role = null)
     {
-        $signature = $this->signatures->findByHandover($handover);
+        $role = in_array($role, HandoverSignatureService::ROLES, true)
+            ? $role
+            : HandoverSignature::ROLE_GIVER;
+
+        $signature = $this->signatures->findByHandover($handover, $role);
 
         if (! $signature || ! $signature->fileExists()) {
             abort(404, 'Tanda tangan tidak ditemukan.');
@@ -257,6 +330,32 @@ class AssetHandoverController extends Controller
             null,
             ['Cache-Control' => 'private, max-age=300']
         );
+    }
+
+    /**
+     * Export Berita Acara Serah Terima sebagai PDF (kop resmi + TTD bila ada).
+     *
+     * TTD hanya ditampilkan bila berkasnya tersedia; bila tidak ada, bagian
+     * tanda tangan pihak tersebut tidak dibuatkan tempat sama sekali.
+     */
+    public function exportPdf(int $handover, HandoverPdfService $pdfService)
+    {
+        try {
+            $response = $this->api->getHandover($handover);
+            $data = $response['data'] ?? $response;
+        } catch (AssetsApiException $e) {
+            abort($e->status >= 400 && $e->status < 500 ? $e->status : 502, $e->getMessage());
+        }
+
+        $payload = $pdfService->build($data, $this->signatures->allForHandover($handover));
+
+        $pdf = Pdf::loadView('asset-handovers.pdf', $payload)
+            ->setPaper('a4', 'portrait')
+            ->setOption('isRemoteEnabled', false)
+            ->setOption('isHtml5ParserEnabled', true)
+            ->setOption('defaultFont', 'DejaVu Serif');
+
+        return $pdf->download($pdfService->filename($data));
     }
 
     public function attachment(int $handover)

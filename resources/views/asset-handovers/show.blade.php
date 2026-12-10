@@ -25,6 +25,11 @@
                     <i class="bi bi-paperclip"></i> Lampiran
                 </a>
             @endif
+            @if(!empty($h['id']))
+                <a href="{{ route('asset-handovers.pdf', $h['id']) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-red-600 hover:bg-red-700">
+                    <i class="bi bi-file-earmark-pdf"></i> Export PDF
+                </a>
+            @endif
             <button onclick="window.print()" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">
                 <i class="bi bi-printer"></i> Cetak
             </button>
@@ -129,56 +134,86 @@
         </div>
     </x-card>
 
-    {{-- Tanda tangan pemberi (disimpan lokal, assets_rs tidak punya field TTD). --}}
+    {{-- TTD PIC lama & PIC baru (disimpan lokal, assets_rs tidak punya field TTD). --}}
     <x-card>
         <x-slot name="title">Tanda Tangan Pemberi</x-slot>
         <x-slot name="subtitle">Disimpan di aplikasi ini sebagai berkas PNG, ditautkan ke dokumen assets_rs.</x-slot>
 
-        @if(! $signature)
-            <div class="rounded-md border border-gray-200 bg-gray-50 px-3 py-4 text-sm text-gray-500">
-                <i class="bi bi-info-circle"></i> Dokumen ini belum memiliki tanda tangan pemberi.
-            </div>
-        @else
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
-                <div class="md:col-span-2 space-y-2">
-                    <div>
-                        <div class="text-xs text-gray-500">Penanda tangan (pemberi / PIC lama)</div>
-                        <div class="font-semibold">{{ $signature->signer_name ?: '—' }}</div>
+        @php
+            $signatureCards = [
+                \App\Models\HandoverSignature::ROLE_GIVER => [
+                    'signature' => $signatures[\App\Models\HandoverSignature::ROLE_GIVER] ?? null,
+                    'party' => $from,
+                    'label' => 'PIC Lama',
+                ],
+                \App\Models\HandoverSignature::ROLE_RECEIVER => [
+                    'signature' => $signatures[\App\Models\HandoverSignature::ROLE_RECEIVER] ?? null,
+                    'party' => $to,
+                    'label' => 'PIC Baru',
+                ],
+            ];
+        @endphp
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            @foreach($signatureCards as $role => $card)
+                <div class="rounded-lg border border-gray-200">
+                    <div class="flex items-center justify-between gap-2 border-b border-gray-100 px-3 py-2">
+                        <h6 class="text-sm font-bold text-sp-navy">{{ $card['label'] }}</h6>
+                        @if($card['signature'])
+                            <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                                <i class="bi bi-check-circle"></i> Sudah TTD
+                            </span>
+                        @else
+                            <span class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-500">
+                                Belum TTD
+                            </span>
+                        @endif
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+
+                    <div class="p-3 space-y-2 text-sm">
                         <div>
-                            <div class="text-xs text-gray-500">NIP / Username</div>
-                            <div>{{ $signature->signer_nip ?: '—' }}</div>
+                            <div class="text-xs text-gray-500">Nama</div>
+                            <div class="font-semibold">{{ $card['signature']->signer_name ?? ($card['party']['nama'] ?? '—') }}</div>
                         </div>
-                        <div>
-                            <div class="text-xs text-gray-500">Unit</div>
-                            <div>{{ $signature->signer_unit ?: '—' }}</div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <div class="text-xs text-gray-500">NIP</div>
+                                <div class="text-xs">{{ ($card['signature']->signer_nip ?? $card['party']['nip'] ?? '') ?: '—' }}</div>
+                            </div>
+                            <div>
+                                <div class="text-xs text-gray-500">Unit</div>
+                                <div class="text-xs">{{ ($card['signature']->signer_unit ?? $card['party']['unit'] ?? '') ?: '—' }}</div>
+                            </div>
                         </div>
-                        <div>
-                            <div class="text-xs text-gray-500">Ditandatangani</div>
-                            <div>{{ $signature->signedAtLabel() }}</div>
-                        </div>
-                        <div>
-                            <div class="text-xs text-gray-500">Berkas</div>
-                            <div class="text-xs text-gray-600 font-mono break-all">{{ $signature->file_path }}</div>
-                        </div>
+
+                        @if($card['signature'])
+                            <div>
+                                <div class="text-xs text-gray-500">Ditandatangani</div>
+                                <div class="text-xs">{{ $card['signature']->signedAtLabel() }}</div>
+                            </div>
+
+                            <div class="pt-1">
+                                @if($card['signature']->fileExists())
+                                    <div class="rounded-md border border-gray-200 bg-white p-2">
+                                        <img src="{{ route('asset-handovers.signature', [$h['id'], $role]) }}"
+                                             alt="Tanda tangan {{ $card['label'] }}"
+                                             class="w-full h-auto max-h-32 object-contain">
+                                    </div>
+                                @else
+                                    <div class="rounded-md border border-amber-200 bg-amber-50 px-2 py-1.5 text-xs text-amber-800">
+                                        Berkas tanda tangan tidak ditemukan di storage.
+                                    </div>
+                                @endif
+                            </div>
+                        @else
+                            <div class="rounded-md border border-gray-200 bg-gray-50 px-2 py-3 text-xs text-gray-500">
+                                <i class="bi bi-info-circle"></i> Dokumen ini tidak memiliki tanda tangan {{ strtolower($card['label']) }}.
+                            </div>
+                        @endif
                     </div>
                 </div>
-                <div>
-                    <div class="text-xs text-gray-500 mb-1">Gambar tanda tangan</div>
-                    @if($signature->fileExists())
-                        <div class="rounded-md border border-gray-200 bg-white p-2">
-                            <img src="{{ route('asset-handovers.signature', $h['id']) }}" alt="Tanda tangan pemberi"
-                                 class="w-full h-auto max-h-40 object-contain">
-                        </div>
-                    @else
-                        <div class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                            Berkas tanda tangan tidak ditemukan di storage.
-                        </div>
-                    @endif
-                </div>
-            </div>
-        @endif
+            @endforeach
+        </div>
     </x-card>
 
     <div class="text-xs text-gray-400 pb-4">

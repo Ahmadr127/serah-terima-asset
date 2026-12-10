@@ -28,7 +28,7 @@
         </div>
 
         <x-table
-            :columns="['Kode Unit', 'Nama Unit', 'Deskripsi', 'Status', 'Jumlah Pengguna']"
+            :columns="['Kode Unit', 'Nama Unit', 'Deskripsi', 'Status', 'Jumlah Pengguna', 'Aksi']"
             :pagination="$units"
             :per-page="$perPage"
             empty="Tidak ada unit."
@@ -36,7 +36,9 @@
             @foreach($units as $unit)
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">{{ $unit->kode_unit ?? '—' }}</td>
-                    <td class="px-4 py-2.5 font-semibold text-gray-800">{{ $unit->nama_unit ?? '—' }}</td>
+                    <td class="px-4 py-2.5 font-semibold text-gray-800">
+                        <a href="{{ route('units.show', $unit->id) }}" class="hover:text-sp-primary">{{ $unit->nama_unit ?? '—' }}</a>
+                    </td>
                     <td class="px-4 py-2.5 text-xs text-gray-600 max-w-md">{{ $unit->deskripsi_unit ?? '—' }}</td>
                     <td class="px-4 py-2.5 text-xs">
                         <span class="inline-flex px-2 py-0.5 rounded-full text-xs font-semibold {{ strtolower((string)($unit->status_unit ?? '')) === 'aktif' ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-700' }}">
@@ -44,6 +46,9 @@
                         </span>
                     </td>
                     <td class="px-4 py-2.5 text-right">{{ $unit->user_count ?? 0 }}</td>
+                    <td class="px-4 py-2.5 text-right whitespace-nowrap">
+                        <a href="{{ route('units.show', $unit->id) }}" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sp-primary border border-sp-primary/30 rounded hover:bg-sp-primary/5">Detail</a>
+                    </td>
                 </tr>
             @endforeach
         </x-table>

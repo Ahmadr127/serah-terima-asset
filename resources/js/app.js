@@ -1,4 +1,5 @@
 import './bootstrap';
+import './pentablet';
 
 document.addEventListener('alpine:init', () => {
     Alpine.data('chartComponent', (config) => ({

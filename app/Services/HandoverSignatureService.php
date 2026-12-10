@@ -3,13 +3,18 @@
 namespace App\Services;
 
 use App\Models\HandoverSignature;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Menyimpan tanda tangan pemberi pada dokumen serah terima.
+ * Menyimpan tanda tangan pihak-pihak pada dokumen serah terima.
+ *
+ * Satu dokumen bisa memiliki dua tanda tangan:
+ * - `pic_lama` : PIC lama yang menyerahkan aset
+ * - `pic_baru` : PIC baru yang menerima aset
  *
  * Input dari tablet berupa data URL PNG (`data:image/png;base64,...`) hasil
  * <canvas>. Service ini memvalidasi isinya, menulis berkas PNG ke disk privat,
@@ -26,6 +31,12 @@ class HandoverSignatureService
     /** Folder penyimpanan di disk `local` (storage/app/private). */
     private const FOLDER = 'signatures/serah-terima';
 
+    /** Role yang dikenal beserta labelnya. */
+    public const ROLES = [
+        HandoverSignature::ROLE_GIVER,
+        HandoverSignature::ROLE_RECEIVER,
+    ];
+
     /**
      * Apakah isian TTD berisi goresan (bukan kanvas kosong).
      *
@@ -37,32 +48,45 @@ class HandoverSignatureService
     }
 
     /**
-     * Simpan tanda tangan untuk satu dokumen serah terima.
+     * Simpan (atau timpa) tanda tangan untuk satu dokumen serah terima.
      *
      * @param  array{asset_external_id?: int|string|null, signer_user_id?: int|string|null, signer_name?: string|null, signer_nip?: string|null, signer_unit?: string|null}  $signer
+     * @param  string  $role  salah satu dari HandoverSignature::ROLE_*
+     * @param  string|null  $field  nama field input (untuk pesan validasi)
      *
      * @throws ValidationException bila data gambar tidak valid
      */
-    public function save(int $handoverExternalId, ?string $dataUrl, array $signer = [], ?int $createdBy = null): HandoverSignature
-    {
-        $binary = $this->decode($dataUrl);
+    public function save(
+        int $handoverExternalId,
+        ?string $dataUrl,
+        array $signer = [],
+        string $role = HandoverSignature::ROLE_GIVER,
+        ?int $createdBy = null,
+        ?string $field = null,
+    ): HandoverSignature {
+        $field ??= 'signature_'.$role;
+        $binary = $this->decode($dataUrl, $field);
 
-        $path = self::FOLDER.'/'.$handoverExternalId.'-'.Str::random(16).'.png';
+        $path = self::FOLDER.'/'.$handoverExternalId.'-'.$role.'-'.Str::random(16).'.png';
         Storage::disk(HandoverSignature::DISK)->put($path, $binary);
 
         $existing = HandoverSignature::query()
             ->where('handover_external_id', $handoverExternalId)
+            ->where('signer_role', $role)
             ->first();
 
         $oldPath = $existing?->file_path;
 
         try {
-            $record = DB::transaction(function () use ($existing, $handoverExternalId, $signer, $createdBy, $path, $binary) {
-                $record = $existing ?? new HandoverSignature(['handover_external_id' => $handoverExternalId]);
+            $record = DB::transaction(function () use ($existing, $handoverExternalId, $signer, $role, $createdBy, $path, $binary) {
+                $record = $existing ?? new HandoverSignature([
+                    'handover_external_id' => $handoverExternalId,
+                    'signer_role' => $role,
+                ]);
 
                 $record->fill([
                     'asset_external_id' => $signer['asset_external_id'] ?? null,
-                    'signer_role' => HandoverSignature::ROLE_GIVER,
+                    'signer_role' => $role,
                     'signer_user_id' => $signer['signer_user_id'] ?? null,
                     'signer_name' => (string) ($signer['signer_name'] ?? ''),
                     'signer_nip' => $signer['signer_nip'] ?? null,
@@ -101,10 +125,26 @@ class HandoverSignatureService
         $signature->delete();
     }
 
-    public function findByHandover(int $handoverExternalId): ?HandoverSignature
+    /**
+     * Semua tanda tangan milik satu dokumen, di-key berdasarkan role.
+     *
+     * @return Collection<string, HandoverSignature>
+     */
+    public function allForHandover(int $handoverExternalId): Collection
     {
         return HandoverSignature::query()
             ->where('handover_external_id', $handoverExternalId)
+            ->get()
+            ->keyBy('signer_role');
+    }
+
+    /** Tanda tangan untuk satu dokumen, opsional difilter per role. */
+    public function findByHandover(int $handoverExternalId, ?string $role = null): ?HandoverSignature
+    {
+        return HandoverSignature::query()
+            ->where('handover_external_id', $handoverExternalId)
+            ->when($role !== null, fn ($q) => $q->where('signer_role', $role))
+            ->orderByRaw("case when signer_role = '".HandoverSignature::ROLE_GIVER."' then 0 else 1 end")
             ->first();
     }
 
@@ -113,11 +153,11 @@ class HandoverSignatureService
      *
      * @throws ValidationException
      */
-    private function decode(?string $dataUrl): string
+    private function decode(?string $dataUrl, string $field = 'signature_data'): string
     {
         if (! $this->isFilled($dataUrl)) {
             throw ValidationException::withMessages([
-                'signature_data' => 'Tanda tangan pemberi belum diisi.',
+                $field => 'Tanda tangan belum diisi.',
             ]);
         }
 
@@ -125,7 +165,7 @@ class HandoverSignatureService
 
         if (! preg_match('#^data:image/png;base64,#i', $dataUrl)) {
             throw ValidationException::withMessages([
-                'signature_data' => 'Format tanda tangan tidak dikenali (harus PNG).',
+                $field => 'Format tanda tangan tidak dikenali (harus PNG).',
             ]);
         }
 
@@ -134,20 +174,20 @@ class HandoverSignatureService
 
         if ($binary === false || $binary === '') {
             throw ValidationException::withMessages([
-                'signature_data' => 'Data tanda tangan tidak dapat dibaca.',
+                $field => 'Data tanda tangan tidak dapat dibaca.',
             ]);
         }
 
         if (strlen($binary) > self::MAX_BYTES) {
             throw ValidationException::withMessages([
-                'signature_data' => 'Ukuran tanda tangan terlalu besar (maks 1 MB).',
+                $field => 'Ukuran tanda tangan terlalu besar (maks 1 MB).',
             ]);
         }
 
         // Pastikan benar-benar PNG, bukan berkas lain yang disamarkan.
         if (substr($binary, 0, 8) !== "\x89PNG\r\n\x1a\n") {
             throw ValidationException::withMessages([
-                'signature_data' => 'Data tanda tangan bukan berkas PNG yang sah.',
+                $field => 'Data tanda tangan bukan berkas PNG yang sah.',
             ]);
         }
 

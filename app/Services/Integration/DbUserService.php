@@ -61,6 +61,26 @@ class DbUserService
         }
     }
 
+    /** Detail satu unit beserta jumlah penggunanya. */
+    public function findUnit(int|string $id): ?object
+    {
+        try {
+            $row = $this->connection()->selectOne(
+                'select un.id, un.kode_unit, un.nama_unit, un.deskripsi_unit, un.status_unit,
+                        count(u.id)::int as user_count
+                   from units un
+                   left join users u on u.unit_id = un.id
+                  where un.id = ?
+                  group by un.id, un.kode_unit, un.nama_unit, un.deskripsi_unit, un.status_unit',
+                [$id]
+            );
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Tidak dapat membaca unit dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        return $row ?: null;
+    }
+
     /**
      * Sinkronkan db_user.units ke tabel mirror `organization_units`.
      *

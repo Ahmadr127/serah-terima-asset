@@ -63,6 +63,44 @@ class UnitDirectoryController extends Controller
         ]);
     }
 
+    public function show(Request $request, int $unit)
+    {
+        $search = trim((string) $request->query('search', ''));
+        $perPage = $this->perPage($request);
+        $error = null;
+
+        try {
+            $unitData = $this->dbUsers->findUnit($unit);
+        } catch (Throwable $e) {
+            return redirect()->route('units.index')->with('error', $e->getMessage());
+        }
+
+        abort_if(! $unitData, 404);
+
+        try {
+            $members = $this->dbUsers->list([
+                'unit_id' => $unit,
+                'search' => $search,
+                'per_page' => $perPage,
+                'page' => (int) $request->query('page', 1),
+            ]);
+        } catch (Throwable $e) {
+            $members = new LengthAwarePaginator(collect(), 0, $perPage, 1, [
+                'path' => $request->url(),
+                'query' => $request->query(),
+            ]);
+            $error = $e->getMessage();
+        }
+
+        return view('units.show', [
+            'unit' => $unitData,
+            'members' => $members,
+            'error' => $error,
+            'search' => $search,
+            'perPage' => $perPage,
+        ]);
+    }
+
     private function perPage(Request $request): int
     {
         $requested = (int) $request->query('per_page', 10);
