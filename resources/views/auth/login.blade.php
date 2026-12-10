@@ -16,10 +16,10 @@
         }
 
         .auth-left {
-            background: #f8fafc;
-            background-image:
-                linear-gradient(120deg, rgba(0, 119, 116, 0.1), rgba(0, 119, 116, 0.05)),
-                url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23007774' fill-opacity='0.05'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+            background-color: #007774;
+            /* background-image:
+                url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.10'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E"),
+                linear-gradient(160deg, #007774 0%, #005f5c 100%); */
         }
 
         .auth-right {
@@ -27,28 +27,34 @@
             background-image: linear-gradient(160deg, #007774 0%, #005f5c 100%);
         }
 
+        .input-group {
+            margin-bottom: 1rem;
+        }
+
         .input-group label {
             display: block;
-            margin-bottom: 0.5rem;
+            margin-bottom: 0.45rem;
             font-weight: 600;
-            color: #0f172a;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.92);
         }
 
         .input-group input {
             width: 100%;
-            padding: 0.75rem 2.5rem;
-            border: 1px solid #cbd5e1;
-            border-radius: 8px;
-            font-size: 1rem;
+            padding: 0.8rem 2.75rem 0.8rem 0.95rem;
+            border: 1px solid #d7e1ea;
+            border-radius: 10px;
+            font-size: 0.95rem;
             transition: all 0.2s;
-            background: #fff;
+            background: #f8fafc;
             color: #0f172a;
         }
 
         .input-group input:focus {
             outline: none;
             border-color: #007774;
-            box-shadow: 0 0 0 3px rgba(0, 119, 116, 0.15);
+            background: #fff;
+            box-shadow: 0 0 0 4px rgba(0, 119, 116, 0.10);
         }
 
         .input-icon-wrapper {
@@ -68,23 +74,25 @@
 
         .login-btn {
             width: 100%;
-            background: #007774;
-            color: white;
+            background: #ffffff;
+            color: #007774;
             border: none;
-            padding: 0.875rem;
-            border-radius: 8px;
-            font-weight: 600;
-            font-size: 1rem;
+            padding: 0.85rem 1rem;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.95rem;
             cursor: pointer;
-            transition: background 0.2s;
+            transition: all 0.2s;
             display: flex;
             align-items: center;
             justify-content: center;
             gap: 0.5rem;
+            box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
         }
 
         .login-btn:hover {
-            background: #005f5c;
+            background: #f0fdfa;
+            transform: translateY(-1px);
         }
 
         .error-message {
@@ -121,8 +129,7 @@
         <div class="relative min-h-[38vh] lg:min-h-screen lg:w-3/5 lg:order-1 overflow-hidden bg-slate-900">
             <img src="{{ asset('images/kiri-login.jpeg') }}" alt="RS Azra"
                 class="absolute inset-0 w-full h-full object-cover object-[center_50%]">
-            <div class="absolute inset-0 bg-gradient-to-t from-teal-950/75 via-teal-900/25 to-teal-900/10"></div>
-            <div class="absolute inset-0 bg-gradient-to-r from-teal-950/20 to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent"></div>
 
             <div class="relative z-10 flex h-full min-h-[38vh] lg:min-h-screen flex-col justify-end px-8 py-10 lg:px-14 lg:py-14">
                 <div class="max-w-xl">
@@ -141,8 +148,16 @@
 
         <!-- Right Side - Login Form -->
         <div class="auth-left flex justify-center items-center min-h-[70vh] lg:min-h-screen lg:w-2/5 px-6 py-8 lg:order-2">
-            <form method="POST" action="{{ route('login') }}" class="w-full max-w-md">
+            <form method="POST" action="{{ route('login') }}" class="w-full max-w-[430px]">
                 @csrf
+
+                <div class="mb-7">
+                    {{-- <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white/15 text-white mb-4">
+                        <i class="ri-shield-keyhole-line text-2xl"></i>
+                    </div> --}}
+                    <h2 class="text-2xl font-bold text-white tracking-tight">Masuk</h2>
+                    <p class="text-white/75 text-sm mt-1">Gunakan akun Anda untuk melanjutkan</p>
+                </div>
 
                 @if(session('error'))
                 <div class="error-message">
@@ -157,9 +172,6 @@
                     <span>{{ session('success') }}</span>
                 </div>
                 @endif
-
-                <h2 class="text-2xl font-semibold text-slate-800 mb-1">Masuk</h2>
-                <p class="text-slate-500 text-sm mb-6">Gunakan akun Anda untuk melanjutkan</p>
 
                 <div class="input-group">
                     <label for="login">Nama Pengguna</label>
@@ -187,7 +199,7 @@
                 </div>
 
                 <div class="flex items-center justify-between mb-5">
-                    <label class="flex items-center text-sm text-slate-600 cursor-pointer">
+                    <label class="flex items-center text-sm text-white/80 cursor-pointer">
                         <input type="checkbox" name="remember" id="remember"
                             class="w-4 h-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500">
                         <span class="ml-2">Ingat saya</span>
