@@ -120,7 +120,7 @@
         <!-- Left Side - Branding Panel -->
         <div class="relative min-h-[38vh] lg:min-h-screen lg:w-3/5 lg:order-1 overflow-hidden bg-slate-900">
             <img src="{{ asset('images/kiri-login.jpeg') }}" alt="RS Azra"
-                class="absolute inset-0 w-full h-full object-cover object-[center_25%]">
+                class="absolute inset-0 w-full h-full object-cover object-[center_50%]">
             <div class="absolute inset-0 bg-gradient-to-t from-teal-950/75 via-teal-900/25 to-teal-900/10"></div>
             <div class="absolute inset-0 bg-gradient-to-r from-teal-950/20 to-transparent"></div>
 
