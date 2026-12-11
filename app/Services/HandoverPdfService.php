@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\HandoverOfficer;
 use App\Models\HandoverSignature;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -26,7 +27,7 @@ class HandoverPdfService
      * @param  Collection<string, HandoverSignature>  $signatures  di-key per role
      * @return array<string, mixed>
      */
-    public function build(array $handover, Collection $signatures): array
+    public function build(array $handover, Collection $signatures, ?HandoverOfficer $officer = null): array
     {
         $from = (array) ($handover['from'] ?? []);
         $to = (array) ($handover['to'] ?? []);
@@ -73,6 +74,7 @@ class HandoverPdfService
             'asset' => $asset,
             'from' => $from,
             'to' => $to,
+            'officer' => $officer,
             'documentNumber' => (string) ($handover['document_number'] ?? '—'),
             'handoverDate' => $handoverDate,
             'handoverDateLabel' => $handoverDate

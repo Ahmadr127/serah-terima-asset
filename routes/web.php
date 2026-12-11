@@ -63,6 +63,8 @@ Route::middleware('auth')->group(function () {
         // Pencarian aset untuk x-searchable-select (JSON).
         Route::get('asset-handovers/search-assets', [AssetHandoverController::class, 'searchAssets'])->name('asset-handovers.search-assets');
         Route::post('asset-handovers', [AssetHandoverController::class, 'store'])->name('asset-handovers.store');
+        Route::get('asset-handovers/{handover}/edit', [AssetHandoverController::class, 'edit'])->name('asset-handovers.edit')->whereNumber('handover');
+        Route::put('asset-handovers/{handover}', [AssetHandoverController::class, 'update'])->name('asset-handovers.update')->whereNumber('handover');
         Route::get('asset-handovers/{handover}', [AssetHandoverController::class, 'show'])->name('asset-handovers.show')->whereNumber('handover');
         Route::get('asset-handovers/{handover}/attachment', [AssetHandoverController::class, 'attachment'])->name('asset-handovers.attachment')->whereNumber('handover');
         // TTD PIC lama & PIC baru disimpan lokal (assets_rs tidak punya field TTD).

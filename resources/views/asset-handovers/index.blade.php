@@ -68,6 +68,7 @@
                     <td class="px-4 py-2.5 text-right whitespace-nowrap">
                         @if(!empty($row['id']))
                             <a href="{{ route('asset-handovers.show', $row['id']) }}" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-sp-primary border border-sp-primary/30 rounded hover:bg-sp-primary/5">Detail</a>
+                            <a href="{{ route('asset-handovers.edit', $row['id']) }}" class="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-gray-600 border border-gray-300 rounded hover:bg-gray-50">Edit</a>
                         @endif
                     </td>
                 </tr>

@@ -5,6 +5,7 @@
     $asset = $asset ?? [];
     $from = $from ?? [];
     $to = $to ?? [];
+    $officer = $officer ?? null;
     $signers = $signers ?? [];
 @endphp
 <!DOCTYPE html>
@@ -233,6 +234,21 @@
                 @endif
             </td>
         </tr>
+        @if($officer)
+            <tr>
+                <td class="label">Petugas</td>
+                <td class="sep">:</td>
+                <td class="value">
+                    {{ $officer->name ?: '—' }}
+                    @if($officer->nip)
+                        <span style="font-weight: normal;">(NIP. {{ $officer->nip }})</span>
+                    @endif
+                    @if($officer->unit)
+                        <span style="font-weight: normal;">— {{ $officer->unit }}</span>
+                    @endif
+                </td>
+            </tr>
+        @endif
     </table>
 
     {{-- Catatan --}}

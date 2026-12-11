@@ -8,6 +8,7 @@
     $asset = $h['asset'] ?? [];
     $from = $h['from'] ?? [];
     $to = $h['to'] ?? [];
+    $officer = $officer ?? null;
     $docNo = $h['document_number'] ?? ('#'.($h['id'] ?? ''));
 @endphp
 <div class="w-full space-y-4">
@@ -26,6 +27,9 @@
                 </a>
             @endif
             @if(!empty($h['id']))
+                <a href="{{ route('asset-handovers.edit', $h['id']) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-gray-700 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
+                    <i class="bi bi-pencil"></i> Edit
+                </a>
                 <a href="{{ route('asset-handovers.pdf', $h['id']) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-red-600 hover:bg-red-700">
                     <i class="bi bi-file-earmark-pdf"></i> Export PDF
                 </a>
@@ -72,6 +76,15 @@
                 <div>{{ !empty($h['created_at']) ? \Carbon\Carbon::parse($h['created_at'])->format('d/m/Y H:i') : '—' }}
                     @if(!empty($h['created_by'])) <span class="text-gray-400">oleh #{{ $h['created_by'] }}</span>@endif
                 </div>
+            </div>
+            <div>
+                <div class="text-xs text-gray-500">Petugas</div>
+                <div class="font-semibold">{{ $officer?->name ?? '—' }}</div>
+                @if($officer && ($officer->nip || $officer->unit))
+                    <div class="text-xs text-gray-500">
+                        {{ $officer->nip ?: '' }}@if($officer->nip && $officer->unit) · @endif{{ $officer->unit ?: '' }}
+                    </div>
+                @endif
             </div>
         </div>
     </x-card>

@@ -129,21 +129,6 @@
         <div class="relative min-h-[38vh] lg:min-h-screen lg:w-3/5 lg:order-1 overflow-hidden bg-slate-900">
             <img src="{{ asset('images/kiri-login.jpeg') }}" alt="RS Azra"
                 class="absolute inset-0 w-full h-full object-cover object-[center_50%]">
-            <div class="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent"></div>
-
-            <div class="relative z-10 flex h-full min-h-[38vh] lg:min-h-screen flex-col justify-end px-8 py-10 lg:px-14 lg:py-14">
-                <div class="max-w-xl">
-                    <img src="{{ asset('images/logo-azra-mutu.png') }}" alt="Logo RS Azra"
-                        class="w-28 lg:w-40 h-auto mb-5 drop-shadow-lg">
-                    <p class="text-teal-100/90 text-xs lg:text-sm font-semibold tracking-[0.25em] uppercase mb-2">Rumah Sakit Azra</p>
-                    <h1 class="text-2xl lg:text-5xl font-semibold text-white leading-tight tracking-wide drop-shadow">
-                        Sistem Serah Terima Aset IT
-                    </h1>
-                    <p class="text-white/85 text-sm lg:text-base mt-3 max-w-lg drop-shadow">
-                        Aplikasi internal untuk mengelola aset IT, serah terima, dan tanda tangan PIC di RS Azra.
-                    </p>
-                </div>
-            </div>
         </div>
 
         <!-- Right Side - Login Form -->
@@ -151,12 +136,11 @@
             <form method="POST" action="{{ route('login') }}" class="w-full max-w-[430px]">
                 @csrf
 
-                <div class="mb-7">
-                    {{-- <div class="inline-flex items-center justify-center w-12 h-12 rounded-xl bg-white/15 text-white mb-4">
-                        <i class="ri-shield-keyhole-line text-2xl"></i>
-                    </div> --}}
-                    <h2 class="text-2xl font-bold text-white tracking-tight">Masuk</h2>
-                    <p class="text-white/75 text-sm mt-1">Gunakan akun Anda untuk melanjutkan</p>
+                <div class="mb-8">
+                    <img src="{{ asset('images/logo-azra-mutu.png') }}" alt="Logo RS Azra" class="h-16 w-auto mb-5">
+                    <p class="text-white/70 text-xs font-semibold tracking-[0.2em] uppercase mb-2">Rumah Sakit Azra</p>
+                    <h1 class="text-2xl font-bold text-white tracking-tight leading-snug">Sistem Serah Terima Aset IT</h1>
+                    {{-- <p class="text-white/75 text-sm mt-3">Masuk untuk melanjutkan</p> --}}
                 </div>
 
                 @if(session('error'))
