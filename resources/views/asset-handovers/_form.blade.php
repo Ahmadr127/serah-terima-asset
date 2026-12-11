@@ -23,7 +23,7 @@
     <div class="border-b border-gray-100 px-4 py-3">
         <h6 class="font-bold text-sp-navy"><i class="bi bi-qr-code"></i> Tanda Tangan Digital (QR)</h6>
         <p class="text-xs text-gray-500 mt-0.5">
-            Tanda tangan dibuat otomatis sebagai QR Code dari NIP penandatangan. Centang pihak yang menandatangani, lalu klik <strong>Buat TTD QR</strong>.
+            Tanda tangan dibuat otomatis sebagai QR Code dari NIP penandatangan. Centang pihak yang menandatangani; QR akan dibuat saat nama/NIP tersedia.
         </p>
     </div>
 
@@ -65,6 +65,20 @@
                 <span class="block text-xs text-gray-500 truncate" id="ttd_petugas_name">{{ $petugasName }}</span>
             </span>
         </label>
+    </div>
+
+    {{-- Hidden signature inputs (auto QR, no manual UI) --}}
+    <div class="hidden" aria-hidden="true">
+        <input type="hidden" name="signature_pic_lama" id="signature_pic_lama" value="{{ old('signature_pic_lama') }}">
+        <input type="hidden" id="pic_lama_nip_source" value="{{ $picLamaNip ?? '' }}">
+        <input type="hidden" name="signature_pic_baru" id="signature_pic_baru" value="{{ old('signature_pic_baru') }}">
+        <input type="hidden" id="pic_baru_nip_source" value="{{ $picBaruNip ?? '' }}">
+        <input type="hidden" name="signature_petugas" id="signature_petugas" value="{{ old('signature_petugas') }}">
+        <input type="hidden" id="petugas_nip_source" value="{{ $petugasNip ?? '' }}">
+        <span id="qr_preview_pic_lama"></span><span id="qr_placeholder_pic_lama"></span><span id="pic_lama_nip_text"></span><span id="pic_lama_display_nip"></span><span id="pic_lama_display_name"></span><span id="qr_error_pic_lama"></span>
+        <span id="qr_preview_pic_baru"></span><span id="qr_placeholder_pic_baru"></span><span id="pic_baru_nip_text"></span><span id="pic_baru_display_nip"></span><span id="to_user_display"></span><span id="qr_error_pic_baru"></span>
+        <span id="qr_preview_petugas"></span><span id="qr_placeholder_petugas"></span><span id="petugas_nip_text"></span><span id="petugas_display_nip"></span><span id="petugas_display_name"></span><span id="qr_error_petugas"></span>
+        <span id="ttd-gate-error"></span>
     </div>
 
     {{-- <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">

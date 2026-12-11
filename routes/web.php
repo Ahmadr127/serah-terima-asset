@@ -67,11 +67,11 @@ Route::middleware('auth')->group(function () {
         Route::put('asset-handovers/{handover}', [AssetHandoverController::class, 'update'])->name('asset-handovers.update')->whereNumber('handover');
         Route::get('asset-handovers/{handover}', [AssetHandoverController::class, 'show'])->name('asset-handovers.show')->whereNumber('handover');
         Route::get('asset-handovers/{handover}/attachment', [AssetHandoverController::class, 'attachment'])->name('asset-handovers.attachment')->whereNumber('handover');
-        // TTD PIC lama & PIC baru disimpan lokal (assets_rs tidak punya field TTD).
+        // TTD PIC lama, PIC baru & petugas disimpan lokal (assets_rs tidak punya field TTD).
         Route::get('asset-handovers/{handover}/signature/{role?}', [AssetHandoverController::class, 'signature'])
             ->name('asset-handovers.signature')
             ->whereNumber('handover')
-            ->whereIn('role', ['pic_lama', 'pic_baru']);
+            ->whereIn('role', ['pic_lama', 'pic_baru', 'petugas']);
         // Export PDF Berita Acara Serah Terima (kop resmi + TTD bila ada).
         Route::get('asset-handovers/{handover}/pdf', [AssetHandoverController::class, 'exportPdf'])
             ->name('asset-handovers.pdf')

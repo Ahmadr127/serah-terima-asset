@@ -225,11 +225,9 @@
                             @if($card['signature'])
                                 <div class="pt-1">
                                     @if($card['signature']->fileExists())
-                                        <div class="rounded border border-gray-200 bg-white p-2">
-                                            <img src="{{ route('asset-handovers.signature', [$h['id'], $role]) }}"
-                                                 alt="Tanda tangan {{ $card['label'] }}"
-                                                 class="w-full h-auto max-h-28 object-contain">
-                                        </div>
+                                        <a href="{{ route('asset-handovers.signature', [$h['id'], $role]) }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-semibold text-sp-primary hover:underline">
+                                            <i class="bi bi-qr-code"></i> Lihat QR Tanda Tangan
+                                        </a>
                                     @else
                                         <div class="text-amber-700">Berkas tanda tangan tidak ditemukan.</div>
                                     @endif

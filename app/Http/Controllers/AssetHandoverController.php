@@ -248,9 +248,9 @@ class AssetHandoverController extends Controller
             'ttd_petugas' => ['nullable', 'boolean'],
             // TTD dari kanvas tablet (data URL PNG). PIC Lama = penyerah,
             // PIC Baru = penerima. Wajib bila checkbox-nya dicentang.
-            'signature_pic_lama' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_lama,1'],
-            'signature_pic_baru' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_baru,1'],
-            'signature_petugas' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_petugas,1'],
+            'signature_pic_lama' => ['nullable', 'string', 'max:2000000'],
+            'signature_pic_baru' => ['nullable', 'string', 'max:2000000'],
+            'signature_petugas' => ['nullable', 'string', 'max:2000000'],
         ], [
             'external_id.required' => 'Pilih aset terlebih dahulu.',
             'to_user_id.required' => 'Pilih PIC Baru.',
@@ -262,11 +262,26 @@ class AssetHandoverController extends Controller
 
         $ttdPicLama = (bool) ($data['ttd_pic_lama'] ?? false);
         $ttdPicBaru = (bool) ($data['ttd_pic_baru'] ?? false);
+        $ttdPetugas = (bool) ($data['ttd_petugas'] ?? false);
 
-        if (! $ttdPicLama && ! $ttdPicBaru) {
+        if (! $ttdPicLama && ! $ttdPicBaru && ! $ttdPetugas) {
             throw ValidationException::withMessages([
-                'ttd_pic_lama' => 'Pilih minimal satu tanda tangan: PIC lama atau PIC baru.',
+                'ttd_pic_lama' => 'Pilih minimal satu tanda tangan: PIC lama, PIC baru, atau petugas.',
             ]);
+        }
+
+        // Jangan biarkan dokumen tersimpan tanpa TTD yang dicentang. Tanpa
+        // validasi ini, QR yang gagal dibuat di browser akan hilang diam-diam.
+        foreach ([
+            'signature_pic_lama' => [$ttdPicLama, 'PIC lama'],
+            'signature_pic_baru' => [$ttdPicBaru, 'PIC baru'],
+            'signature_petugas' => [$ttdPetugas, 'petugas'],
+        ] as $field => [$enabled, $label]) {
+            if ($enabled && ! $this->signatures->isFilled($data[$field] ?? null)) {
+                throw ValidationException::withMessages([
+                    $field => 'TTD '.$label.' dicentang, tetapi QR belum dibuat. Tunggu QR selesai dibuat lalu simpan lagi.',
+                ]);
+            }
         }
 
         $payload = [

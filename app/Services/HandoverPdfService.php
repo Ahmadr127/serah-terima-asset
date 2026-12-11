@@ -35,9 +35,11 @@ class HandoverPdfService
 
         $signatureLama = $signatures[HandoverSignature::ROLE_GIVER] ?? null;
         $signatureBaru = $signatures[HandoverSignature::ROLE_RECEIVER] ?? null;
+        $signaturePetugas = $signatures[HandoverSignature::ROLE_OFFICER] ?? null;
 
         $signatureLama = $this->withDataUri($signatureLama);
         $signatureBaru = $this->withDataUri($signatureBaru);
+        $signaturePetugas = $this->withDataUri($signaturePetugas);
 
         // Pihak yang menandatangani: utamakan data TTD (nama saat menandatangani),
         // lalu fallback ke data dokumen.
@@ -62,6 +64,17 @@ class HandoverPdfService
                 'unit' => $signatureBaru->signer_unit ?? ($to['unit'] ?? null),
                 'signed_at' => $signatureBaru->signed_at,
                 'image' => $signatureBaru->data_uri,
+            ];
+        }
+
+        if ($signaturePetugas) {
+            $signers[] = [
+                'role' => 'Petugas',
+                'name' => $signaturePetugas->signer_name ?: ($officer?->name ?? '—'),
+                'nip' => $signaturePetugas->signer_nip ?? ($officer?->nip ?? null),
+                'unit' => $signaturePetugas->signer_unit ?? ($officer?->unit ?? null),
+                'signed_at' => $signaturePetugas->signed_at,
+                'image' => $signaturePetugas->data_uri,
             ];
         }
 

@@ -103,10 +103,9 @@
         }
 
         .signature-area td {
-            width: 50%;
             text-align: center;
             vertical-align: top;
-            padding: 0 10px;
+            padding: 0 6px;
         }
 
         .signature-city {

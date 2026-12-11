@@ -47,7 +47,15 @@ class AssetController extends Controller
         $handoversError = null;
         try {
             $response = $this->api->listAssetHandovers($asset, ['per_page' => 50]);
-            $handovers = $response['data'] ?? [];
+            $data = $response['data'] ?? [];
+            // forAsset() API mengembalikan {asset:..., handovers:[...]} di dalam data
+            if (is_array($data) && array_key_exists('handovers', $data)) {
+                $handovers = $data['handovers'] ?? [];
+            } elseif (is_array($data) && array_is_list($data)) {
+                $handovers = $data;
+            } else {
+                $handovers = $data['handovers'] ?? [];
+            }
         } catch (Throwable $e) {
             $handoversError = $e->getMessage();
         }

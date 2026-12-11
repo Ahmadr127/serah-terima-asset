@@ -203,10 +203,14 @@
             var baruChecked = baru ? baru.checked : false;
             var petugasChecked = petugas ? petugas.checked : false;
 
+            // Jika blok input tanda tangan disembunyikan/dihapus, jangan blokir submit.
+            var hasSignatureInputs = !!(byId('signature_pic_lama') || byId('signature_pic_baru') || byId('signature_petugas'));
+            if (!hasSignatureInputs) return;
+
             if (!lamaChecked && !baruChecked && !petugasChecked) {
                 event.preventDefault();
                 if (gateError) gateError.classList.remove('hidden');
-                byId('ttd-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                var sec = byId('ttd-section'); if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
             }
 
@@ -218,6 +222,7 @@
             ].forEach(function (item) {
                 if (!item.checked) return;
                 var input = byId('signature_' + item.role);
+                if (!input) return;
                 var hasValue = input && input.value;
                 var hasExisting = !!document.querySelector('[data-qr-existing="' + item.role + '"]');
                 if (!hasValue && !hasExisting) {
@@ -227,7 +232,7 @@
             });
             if (!ok) {
                 event.preventDefault();
-                byId('ttd-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                var sec2 = byId('ttd-section'); if (sec2) sec2.scrollIntoView({ behavior: 'smooth', block: 'center' });
             }
         });
     });
