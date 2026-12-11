@@ -8,8 +8,26 @@
         <a href="{{ route('directory-users.index') }}" class="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
             <i class="bi bi-arrow-left"></i> Kembali
         </a>
-        <h1 class="text-xl font-bold text-gray-800 mt-1">Detail Pengguna</h1>
-        <p class="text-sm text-gray-500">Sumber: db_user (read-only)</p>
+        <div class="flex flex-wrap items-start justify-between gap-2 mt-1">
+            <div>
+                <h1 class="text-xl font-bold text-gray-800">Detail Pengguna</h1>
+                <p class="text-sm text-gray-500">Sumber: <code>db_user.users</code> · ID {{ $user->id }}</p>
+            </div>
+            @if(auth()->user()->hasPermission('manage_users'))
+                <div class="flex items-center gap-2">
+                    <a href="{{ route('directory-users.edit', $user->id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark">
+                        <i class="bi bi-pencil"></i> Edit
+                    </a>
+                    <form action="{{ route('directory-users.destroy', $user->id) }}" method="POST" onsubmit="return confirm('Hapus pengguna ini dari db_user?')">
+                        @csrf
+                        @method('DELETE')
+                        <button class="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-semibold text-red-600 border border-red-200 rounded-md bg-white hover:bg-red-50">
+                            <i class="bi bi-trash"></i> Hapus
+                        </button>
+                    </form>
+                </div>
+            @endif
+        </div>
     </div>
 
     <x-card>

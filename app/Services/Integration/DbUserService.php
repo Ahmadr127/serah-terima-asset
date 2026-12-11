@@ -2,6 +2,7 @@
 
 namespace App\Services\Integration;
 
+use App\Models\Asset;
 use App\Models\OrganizationUnit;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\ConnectionInterface;
@@ -24,6 +25,8 @@ class DbUserService
 {
     /** @var array<string, object|null> */
     private array $profileCache = [];
+
+    public function __construct(private readonly AssetsApiClient $assetsApi) {}
 
     public function connection(): ConnectionInterface
     {
@@ -266,6 +269,147 @@ class DbUserService
         }
 
         return $this->profileCache[$key] = ($row ?: null);
+    }
+
+    public function create(array $data): int
+    {
+        $this->assertUnique($data);
+
+        if (empty($data['password']) || strlen((string) $data['password']) < 6) {
+            throw ValidationException::withMessages([
+                'password' => 'Password minimal 6 karakter.',
+            ]);
+        }
+
+        $input = [
+            'nama_lengkap' => trim((string) $data['nama_lengkap']),
+            'nip' => $this->nullIfBlank($data['nip'] ?? null),
+            'username' => trim((string) $data['username']),
+            'email' => trim((string) $data['email']),
+            'password' => Hash::make((string) $data['password']),
+            'unit_id' => $this->nullIfBlank($data['unit_id'] ?? null),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ];
+
+        try {
+            $id = $this->connection()->table('users')->insertGetId($input);
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Gagal menyimpan user ke db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        $this->forgetCaches();
+
+        return (int) $id;
+    }
+
+    public function update(int|string $id, array $data): void
+    {
+        if (! $this->find($id)) {
+            throw ValidationException::withMessages([
+                'user' => 'Pengguna tidak ditemukan di db_user.',
+            ]);
+        }
+
+        $this->assertUnique($data, $id);
+
+        $input = [
+            'nama_lengkap' => trim((string) $data['nama_lengkap']),
+            'nip' => $this->nullIfBlank($data['nip'] ?? null),
+            'username' => trim((string) $data['username']),
+            'email' => trim((string) $data['email']),
+            'unit_id' => $this->nullIfBlank($data['unit_id'] ?? null),
+            'updated_at' => now(),
+        ];
+
+        if (! empty($data['password'])) {
+            if (strlen((string) $data['password']) < 6) {
+                throw ValidationException::withMessages([
+                    'password' => 'Password minimal 6 karakter.',
+                ]);
+            }
+
+            $input['password'] = Hash::make((string) $data['password']);
+        }
+
+        try {
+            $this->connection()->table('users')->where('id', $id)->update($input);
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Gagal memperbarui user di db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        $this->forgetCaches();
+    }
+
+    public function delete(int|string $id): object
+    {
+        $user = $this->find($id);
+
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'user' => 'Pengguna tidak ditemukan di db_user.',
+            ]);
+        }
+
+        $used = Asset::where('pic_user_id', $id)->count();
+
+        try {
+            $result = $this->assetsApi->listAssets(['pic_user_id' => $id, 'per_page' => 1]);
+            $used += (int) ($result['meta']['total'] ?? 0);
+        } catch (Throwable) {
+            // Bila API tidak bisa dihubungi, tetap pertimbangkan pemakaian lokal.
+        }
+
+        if ($used > 0) {
+            throw ValidationException::withMessages([
+                'user' => 'User masih menjadi PIC aset. Ganti PIC aset tersebut terlebih dahulu.',
+            ]);
+        }
+
+        try {
+            $this->connection()->table('users')->where('id', $id)->delete();
+        } catch (Throwable $e) {
+            throw new \RuntimeException('Gagal menghapus user dari db_user: '.$e->getMessage(), 0, $e);
+        }
+
+        $this->forgetCaches();
+
+        return $user;
+    }
+
+    public function assertUnique(array $data, int|string|null $excludeId = null): void
+    {
+        $checks = [
+            'username' => 'Username sudah digunakan.',
+            'email' => 'Email sudah digunakan.',
+            'nip' => 'NIP sudah terdaftar.',
+        ];
+
+        foreach ($checks as $field => $message) {
+            $value = $this->nullIfBlank($data[$field] ?? null);
+
+            if ($value === null) {
+                continue;
+            }
+
+            $query = $this->connection()->table('users')->where($field, $value);
+
+            if ($excludeId !== null && $excludeId !== '') {
+                $query->where('id', '<>', $excludeId);
+            }
+
+            if ($query->exists()) {
+                throw ValidationException::withMessages([$field => $message]);
+            }
+        }
+
+        $unitId = $this->nullIfBlank($data['unit_id'] ?? null);
+
+        if ($unitId !== null && ! $this->connection()->table('units')->where('id', $unitId)->exists()) {
+            throw ValidationException::withMessages([
+                'unit_id' => 'Unit tidak ditemukan di db_user.',
+            ]);
+        }
     }
 
     public function changePassword(int|string $id, string $password): void

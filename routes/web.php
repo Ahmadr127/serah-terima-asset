@@ -92,9 +92,18 @@ Route::middleware('auth')->group(function () {
         Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show')->whereNumber('asset');
     });
 
-    // Direktori pengguna & unit (read-only, sumber: db_user).
-    // `units` adalah satu-satunya halaman unit; mirror organization_units tidak
-    // punya route sendiri (dipakai internal, disinkron via `db-user:sync-units`).
+    // Direktori pengguna (sumber & tujuan tulis: db_user.users).
+    // CRUD identitas dibatasi permission manage_users; pembacaan cukup
+    // view_directory. `units` adalah satu-satunya halaman unit; mirror
+    // organization_units dipakai internal (sinkron via `db-user:sync-units`).
+    Route::middleware('permission:manage_users')->group(function () {
+        Route::get('directory-users/create', [DirectoryUserController::class, 'create'])->name('directory-users.create');
+        Route::post('directory-users', [DirectoryUserController::class, 'store'])->name('directory-users.store');
+        Route::get('directory-users/{directoryUser}/edit', [DirectoryUserController::class, 'edit'])->name('directory-users.edit')->whereNumber('directoryUser');
+        Route::put('directory-users/{directoryUser}', [DirectoryUserController::class, 'update'])->name('directory-users.update')->whereNumber('directoryUser');
+        Route::delete('directory-users/{directoryUser}', [DirectoryUserController::class, 'destroy'])->name('directory-users.destroy')->whereNumber('directoryUser');
+    });
+
     Route::middleware('permission:view_directory')->group(function () {
         Route::get('directory-users', [DirectoryUserController::class, 'index'])->name('directory-users.index');
         Route::get('directory-users/{directoryUser}', [DirectoryUserController::class, 'show'])->name('directory-users.show')->whereNumber('directoryUser');
