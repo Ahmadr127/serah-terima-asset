@@ -119,6 +119,30 @@
         // Reset QR lama karena PIC berubah.
         clear('pic_baru');
         showError('pic_baru', '');
+        var baruChecked = byId('ttd_pic_baru') ? byId('ttd_pic_baru').checked : false;
+        if (baruChecked && nip) generate('pic_baru');
+    });
+
+    // Saat Petugas dipilih, ambil NIP dari option.
+    document.addEventListener('change', function (event) {
+        if (!event.target || event.target.id !== 'petugas_user_id') return;
+        var selected = (event.detail && event.detail.option) ? event.detail.option : {};
+        var nip = selected.nip || '';
+        var name = selected.name || selected.label || '-';
+        var nipSource = byId('petugas_nip_source');
+        if (nipSource) nipSource.value = nip;
+        var nipText = byId('petugas_nip_text');
+        if (nipText) nipText.textContent = nip || '-';
+        var nipDisplay = byId('petugas_display_nip');
+        if (nipDisplay) nipDisplay.textContent = nip ? '(' + nip + ')' : '';
+        var nameLabel = byId('petugas_display_name');
+        if (nameLabel) nameLabel.textContent = name;
+        var checkboxHint = byId('ttd_petugas_name');
+        if (checkboxHint) checkboxHint.textContent = name;
+        clear('petugas');
+        showError('petugas', '');
+        var petugasChecked = byId('ttd_petugas') ? byId('ttd_petugas').checked : false;
+        if (petugasChecked && nip) generate('petugas');
     });
 
     // Validasi: minimal satu checkbox dicentang + QR terisi jika dicentang.
@@ -128,6 +152,7 @@
 
         var lama = byId('ttd_pic_lama');
         var baru = byId('ttd_pic_baru');
+        var petugas = byId('ttd_petugas');
         var gateError = byId('ttd-gate-error');
 
         function updateSignerState(role, enabled) {
@@ -144,23 +169,41 @@
             }
         }
 
+        function ensureGenerated(role, checked) {
+            if (!checked) return;
+            var input = byId('signature_' + role);
+            var hasValue = input && input.value;
+            var hasExisting = !!document.querySelector('[data-qr-existing="' + role + '"]');
+            var hasNip = !!getNip(role);
+            if (!hasValue && !hasExisting && hasNip) {
+                generate(role);
+            }
+        }
+
         function sync() {
             var lamaChecked = lama ? lama.checked : false;
             var baruChecked = baru ? baru.checked : false;
+            var petugasChecked = petugas ? petugas.checked : false;
             updateSignerState('pic_lama', lamaChecked);
             updateSignerState('pic_baru', baruChecked);
-            if (gateError && (lamaChecked || baruChecked)) gateError.classList.add('hidden');
+            updateSignerState('petugas', petugasChecked);
+            if (gateError && (lamaChecked || baruChecked || petugasChecked)) gateError.classList.add('hidden');
+            ensureGenerated('pic_lama', lamaChecked);
+            ensureGenerated('pic_baru', baruChecked);
+            ensureGenerated('petugas', petugasChecked);
         }
 
         if (lama) lama.addEventListener('change', sync);
         if (baru) baru.addEventListener('change', sync);
+        if (petugas) petugas.addEventListener('change', sync);
         sync();
 
         form.addEventListener('submit', function (event) {
             var lamaChecked = lama ? lama.checked : false;
             var baruChecked = baru ? baru.checked : false;
+            var petugasChecked = petugas ? petugas.checked : false;
 
-            if (!lamaChecked && !baruChecked) {
+            if (!lamaChecked && !baruChecked && !petugasChecked) {
                 event.preventDefault();
                 if (gateError) gateError.classList.remove('hidden');
                 byId('ttd-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -168,16 +211,17 @@
             }
 
             var ok = true;
-            ['pic_lama', 'pic_baru'].forEach(function (role) {
-                var checked = role === 'pic_lama' ? lamaChecked : baruChecked;
-                if (!checked) return;
-                var input = byId('signature_' + role);
+            [
+                { role: 'pic_lama', checked: lamaChecked, label: 'PIC lama' },
+                { role: 'pic_baru', checked: baruChecked, label: 'PIC baru' },
+                { role: 'petugas', checked: petugasChecked, label: 'petugas' }
+            ].forEach(function (item) {
+                if (!item.checked) return;
+                var input = byId('signature_' + item.role);
                 var hasValue = input && input.value;
-                // Pada halaman edit, tanda tangan yang sudah tersimpan boleh
-                // dipertahankan tanpa generate ulang (hidden kosong = tidak diubah).
-                var hasExisting = !!document.querySelector('[data-qr-existing="' + role + '"]');
+                var hasExisting = !!document.querySelector('[data-qr-existing="' + item.role + '"]');
                 if (!hasValue && !hasExisting) {
-                    showError(role, 'TTD ' + (role === 'pic_lama' ? 'PIC lama' : 'PIC baru') + ' dicentang, tetapi QR belum dibuat.');
+                    showError(item.role, 'TTD ' + item.label + ' dicentang, tetapi QR belum dibuat.');
                     ok = false;
                 }
             });

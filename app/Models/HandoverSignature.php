@@ -24,10 +24,14 @@ class HandoverSignature extends Model
     /** PIC baru yang menerima aset. */
     public const ROLE_RECEIVER = 'pic_baru';
 
+    /** Petugas yang memproses serah terima. */
+    public const ROLE_OFFICER = 'petugas';
+
     /** Label role untuk tampilan. */
     public const ROLE_LABELS = [
         self::ROLE_GIVER => 'PIC Lama',
         self::ROLE_RECEIVER => 'PIC Baru',
+        self::ROLE_OFFICER => 'Petugas',
     ];
 
     /** Disk penyimpanan berkas tanda tangan (privat, bukan URL publik). */

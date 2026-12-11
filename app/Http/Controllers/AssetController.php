@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Integration\AssetsApiClient;
 use App\Services\Integration\AssetsApiException;
 use App\Services\Integration\InventoryService;
 use Illuminate\Http\Request;
@@ -9,7 +10,10 @@ use Throwable;
 
 class AssetController extends Controller
 {
-    public function __construct(private readonly InventoryService $inventory) {}
+    public function __construct(
+        private readonly InventoryService $inventory,
+        private readonly AssetsApiClient $api,
+    ) {}
 
     public function index(Request $request)
     {
@@ -39,9 +43,20 @@ class AssetController extends Controller
 
         $payload = is_array($assetModel->api_payload) ? $assetModel->api_payload : [];
 
+        $handovers = [];
+        $handoversError = null;
+        try {
+            $response = $this->api->listAssetHandovers($asset, ['per_page' => 50]);
+            $handovers = $response['data'] ?? [];
+        } catch (Throwable $e) {
+            $handoversError = $e->getMessage();
+        }
+
         return view('assets.show', [
             'asset' => $assetModel,
             'payload' => $payload,
+            'handovers' => $handovers,
+            'handoversError' => $handoversError,
         ]);
     }
 }

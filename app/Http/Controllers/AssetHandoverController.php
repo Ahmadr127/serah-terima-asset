@@ -245,16 +245,19 @@ class AssetHandoverController extends Controller
             // Checkbox penentu TTD mana yang dipakai.
             'ttd_pic_lama' => ['nullable', 'boolean'],
             'ttd_pic_baru' => ['nullable', 'boolean'],
+            'ttd_petugas' => ['nullable', 'boolean'],
             // TTD dari kanvas tablet (data URL PNG). PIC Lama = penyerah,
             // PIC Baru = penerima. Wajib bila checkbox-nya dicentang.
             'signature_pic_lama' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_lama,1'],
             'signature_pic_baru' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_pic_baru,1'],
+            'signature_petugas' => ['nullable', 'string', 'max:2000000', 'required_if:ttd_petugas,1'],
         ], [
             'external_id.required' => 'Pilih aset terlebih dahulu.',
             'to_user_id.required' => 'Pilih PIC Baru.',
             'petugas_user_id.required' => 'Pilih petugas serah terima.',
             'signature_pic_lama.required_if' => 'TTD PIC lama dicentang, tetapi tanda tangannya belum diisi.',
             'signature_pic_baru.required_if' => 'TTD PIC baru dicentang, tetapi tanda tangannya belum diisi.',
+            'signature_petugas.required_if' => 'TTD petugas dicentang, tetapi tanda tangannya belum diisi.',
         ]);
 
         $ttdPicLama = (bool) ($data['ttd_pic_lama'] ?? false);
@@ -320,6 +323,11 @@ class AssetHandoverController extends Controller
                     'data' => $data['signature_pic_baru'] ?? null,
                     'signer' => $this->signerFromParty($handover['to'] ?? [], (int) $data['external_id']),
                 ],
+                HandoverSignature::ROLE_OFFICER => [
+                    'enabled' => $ttdPetugas,
+                    'data' => $data['signature_petugas'] ?? null,
+                    'signer' => $this->signerFromOfficer((int) $data['petugas_user_id'], (int) $data['external_id']),
+                ],
             ];
 
             foreach ($signatureJobs as $role => $job) {
@@ -380,6 +388,24 @@ class AssetHandoverController extends Controller
     }
 
     /**
+     * Data penanda tangan petugas (dari db_user lokal).
+     *
+     * @return array<string, mixed>
+     */
+    private function signerFromOfficer(int $dbUserId, int $assetExternalId): array
+    {
+        $profile = $this->dbUsers->find($dbUserId);
+
+        return [
+            'asset_external_id' => $assetExternalId,
+            'signer_user_id' => $profile->id ?? $dbUserId,
+            'signer_name' => (string) ($profile->nama_lengkap ?? ''),
+            'signer_nip' => $profile->nip ?? null,
+            'signer_unit' => $profile->nama_unit ?? null,
+        ];
+    }
+
+    /**
      * Simpan (atau ganti) petugas lokal untuk satu dokumen serah terima.
      *
      * Snapshot nama/NIP/unit diambil dari db_user agar dokumen tetap terbaca
@@ -425,18 +451,21 @@ class AssetHandoverController extends Controller
             'petugas_user_id' => ['required', 'integer', 'min:1'],
             'ttd_pic_lama' => ['nullable', 'boolean'],
             'ttd_pic_baru' => ['nullable', 'boolean'],
+            'ttd_petugas' => ['nullable', 'boolean'],
             'signature_pic_lama' => ['nullable', 'string', 'max:2000000'],
             'signature_pic_baru' => ['nullable', 'string', 'max:2000000'],
+            'signature_petugas' => ['nullable', 'string', 'max:2000000'],
         ], [
             'petugas_user_id.required' => 'Pilih petugas serah terima.',
         ]);
 
         $ttdPicLama = (bool) ($data['ttd_pic_lama'] ?? false);
         $ttdPicBaru = (bool) ($data['ttd_pic_baru'] ?? false);
+        $ttdPetugas = (bool) ($data['ttd_petugas'] ?? false);
 
-        if (! $ttdPicLama && ! $ttdPicBaru) {
+        if (! $ttdPicLama && ! $ttdPicBaru && ! $ttdPetugas) {
             throw ValidationException::withMessages([
-                'ttd_pic_lama' => 'Pilih minimal satu tanda tangan: PIC lama atau PIC baru.',
+                'ttd_pic_lama' => 'Pilih minimal satu tanda tangan: PIC lama, PIC baru, atau petugas.',
             ]);
         }
 
@@ -458,6 +487,13 @@ class AssetHandoverController extends Controller
             ]);
         }
 
+        if ($ttdPetugas && ! $this->signatures->isFilled($data['signature_petugas'] ?? null)
+            && ! $existing->has(HandoverSignature::ROLE_OFFICER)) {
+            throw ValidationException::withMessages([
+                'signature_petugas' => 'TTD petugas dicentang, tetapi tanda tangannya belum dibuat.',
+            ]);
+        }
+
         $assetExternalId = (int) (data_get($handoverData, 'fixed_asset_id') ?? data_get($handoverData, 'asset.id') ?? 0);
         $signatureWarnings = [];
 
@@ -471,6 +507,11 @@ class AssetHandoverController extends Controller
                 'enabled' => $ttdPicBaru,
                 'data' => $data['signature_pic_baru'] ?? null,
                 'signer' => $this->signerFromParty((array) (data_get($handoverData, 'to') ?? []), $assetExternalId),
+            ],
+            HandoverSignature::ROLE_OFFICER => [
+                'enabled' => $ttdPetugas,
+                'data' => $data['signature_petugas'] ?? null,
+                'signer' => $this->signerFromOfficer((int) $data['petugas_user_id'], $assetExternalId),
             ],
         ];
 

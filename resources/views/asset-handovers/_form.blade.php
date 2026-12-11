@@ -27,11 +27,16 @@
         </p>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 px-4 py-3 border-b border-gray-100">
+    @php
+        $sigPetugas = $signatures[\App\Models\HandoverSignature::ROLE_OFFICER] ?? null;
+        $petugasName = $isEdit ? ($officer?->name ?? 'Petugas') : (auth()->user()?->name ?? 'Petugas');
+        $petugasNip = $isEdit ? ($officer?->nip ?? null) : (auth()->user()?->nip ?? null);
+    @endphp
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 px-4 py-3 border-b border-gray-100">
         <label class="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50 {{ (!$asset && !$isEdit) ? 'opacity-60' : '' }}">
             <input type="checkbox" name="ttd_pic_lama" id="ttd_pic_lama" value="1"
                    class="mt-0.5 h-4 w-4 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/30"
-                   @checked(old('ttd_pic_lama', $isEdit ? (bool) $sigLama : ($asset ? true : false)))
+                   @checked(old('ttd_pic_lama', $isEdit ? (bool) $sigLama : false))
                    {{ (!$asset && !$isEdit) ? 'disabled' : '' }}>
             <span class="min-w-0">
                 <span class="block text-sm font-semibold text-gray-800">TTD PIC Lama</span>
@@ -42,17 +47,27 @@
         <label class="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50 {{ (!$asset && !$isEdit) ? 'opacity-60' : '' }}">
             <input type="checkbox" name="ttd_pic_baru" id="ttd_pic_baru" value="1"
                    class="mt-0.5 h-4 w-4 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/30"
-                   @checked(old('ttd_pic_baru', $sigBaru ? true : false))
+                   @checked(old('ttd_pic_baru', $isEdit ? (bool) $sigBaru : true))
                    {{ (!$asset && !$isEdit) ? 'disabled' : '' }}>
             <span class="min-w-0">
                 <span class="block text-sm font-semibold text-gray-800">TTD PIC Baru</span>
                 <span class="block text-xs text-gray-500 truncate" id="ttd_pic_baru_name">{{ $picBaruName !== 'PIC Baru' ? $picBaruName : 'PIC Baru yang dipilih di atas' }}</span>
             </span>
         </label>
+
+        <label class="flex items-start gap-2 rounded-md border border-gray-200 px-3 py-2 cursor-pointer hover:bg-gray-50 {{ (!$asset && !$isEdit) ? 'opacity-60' : '' }}">
+            <input type="checkbox" name="ttd_petugas" id="ttd_petugas" value="1"
+                   class="mt-0.5 h-4 w-4 rounded border-gray-300 text-sp-primary focus:ring-sp-primary/30"
+                   @checked(old('ttd_petugas', $isEdit ? (bool) $sigPetugas : true))
+                   {{ (!$asset && !$isEdit) ? 'disabled' : '' }}>
+            <span class="min-w-0">
+                <span class="block text-sm font-semibold text-gray-800">TTD Petugas</span>
+                <span class="block text-xs text-gray-500 truncate" id="ttd_petugas_name">{{ $petugasName }}</span>
+            </span>
+        </label>
     </div>
 
-    <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
-        {{-- PIC Lama --}}
+    {{-- <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4">
         <div class="rounded-lg border border-gray-200 bg-white" data-qr-signer="pic_lama">
             <div class="px-4 py-3 border-b border-gray-100">
                 <div class="flex items-center justify-between gap-2">
@@ -89,23 +104,10 @@
 
                 <input type="hidden" name="signature_pic_lama" id="signature_pic_lama" value="{{ old('signature_pic_lama') }}">
                 <input type="hidden" id="pic_lama_nip_source" value="{{ $picLamaNip ?? '' }}">
-
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" data-qr-generate="pic_lama"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark disabled:opacity-50"
-                            {{ (!$asset && !$isEdit) ? 'disabled' : '' }}>
-                        <i class="bi bi-qr-code"></i> Buat TTD QR
-                    </button>
-                    <button type="button" data-qr-clear="pic_lama"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
-                        Hapus
-                    </button>
-                </div>
-                <p class="hidden text-xs text-red-600" id="qr_error_pic_lama"></p>
+<p class="hidden text-xs text-red-600" id="qr_error_pic_lama"></p>
             </div>
         </div>
 
-        {{-- PIC Baru --}}
         <div class="rounded-lg border border-gray-200 bg-white" data-qr-signer="pic_baru">
             <div class="px-4 py-3 border-b border-gray-100">
                 <div class="flex items-center justify-between gap-2">
@@ -142,24 +144,52 @@
 
                 <input type="hidden" name="signature_pic_baru" id="signature_pic_baru" value="{{ old('signature_pic_baru') }}">
                 <input type="hidden" id="pic_baru_nip_source" value="{{ $picBaruNip ?? '' }}">
-
-                <div class="flex flex-wrap gap-2">
-                    <button type="button" data-qr-generate="pic_baru"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white rounded-md bg-sp-primary hover:bg-sp-primary-dark disabled:opacity-50"
-                            {{ (!$asset && !$isEdit) ? 'disabled' : '' }}>
-                        <i class="bi bi-qr-code"></i> Buat TTD QR
-                    </button>
-                    <button type="button" data-qr-clear="pic_baru"
-                            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-gray-600 border border-gray-300 rounded-md bg-white hover:bg-gray-50">
-                        Hapus
-                    </button>
-                </div>
-                <p class="hidden text-xs text-red-600" id="qr_error_pic_baru"></p>
+<p class="hidden text-xs text-red-600" id="qr_error_pic_baru"></p>
             </div>
         </div>
-    </div>
 
+        <div class="rounded-lg border border-gray-200 bg-white" data-qr-signer="petugas">
+            <div class="px-4 py-3 border-b border-gray-100">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="text-sm font-semibold text-gray-800">Tanda Tangan Petugas</div>
+                        <div class="text-xs text-gray-500 mt-0.5">
+                            Petugas: <span class="font-semibold" id="petugas_display_name">{{ $petugasName }}</span>
+                            <span class="text-gray-400" id="petugas_display_nip">{{ $petugasNip ? '('.$petugasNip.')' : '' }}</span>
+                        </div>
+                    </div>
+                    <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-gray-100 text-gray-500" data-qr-status="petugas">
+                        {{ $sigPetugas ? 'Tersimpan' : 'Belum ada' }}
+                    </span>
+                </div>
+            </div>
+            <div class="p-4 space-y-3">
+                <div class="flex items-center gap-4">
+                    <div class="w-28 h-28 rounded-md border border-gray-200 bg-gray-50 flex items-center justify-center overflow-hidden flex-shrink-0">
+                        <img id="qr_preview_petugas"
+                             src="{{ old('signature_petugas') ?: ($sigPetugas ? route('asset-handovers.signature', ['handover' => $h['id'] ?? 0, 'role' => 'petugas']) : '') }}"
+                             alt="QR TTD Petugas"
+                             @if($sigPetugas) data-qr-existing="petugas" @endif
+                             class="w-full h-full object-contain {{ (old('signature_petugas') || $sigPetugas) ? '' : 'hidden' }}">
+                        <div id="qr_placeholder_petugas" class="text-[11px] text-gray-400 text-center px-2 {{ (old('signature_petugas') || $sigPetugas) ? 'hidden' : '' }}">
+                            QR belum dibuat
+                        </div>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-xs text-gray-500">NIP (sumber QR)</div>
+                        <div class="text-sm font-mono font-semibold text-gray-800 break-all" id="petugas_nip_text">{{ $petugasNip ?: '-' }}</div>
+                        <p class="text-[11px] text-gray-400 mt-2">QR berisi NIP petugas sebagai identitas tanda tangan digital.</p>
+                    </div>
+                </div>
+
+                <input type="hidden" name="signature_petugas" id="signature_petugas" value="{{ old('signature_petugas') }}">
+                <input type="hidden" id="petugas_nip_source" value="{{ $petugasNip ?? '' }}">
+<p class="hidden text-xs text-red-600" id="qr_error_petugas"></p>
+            </div>
+        </div>
+    </div> --}}
+{{-- 
     <p id="ttd-gate-error" class="hidden px-4 pb-4 text-xs font-semibold text-red-600">
-        <i class="bi bi-exclamation-circle"></i> Centang minimal satu: TTD PIC Lama atau TTD PIC Baru.
-    </p>
+        <i class="bi bi-exclamation-circle"></i> Centang minimal satu: TTD PIC Lama, PIC Baru, atau Petugas.
+    </p> --}}
 </div>

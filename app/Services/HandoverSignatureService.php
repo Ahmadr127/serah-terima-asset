@@ -35,6 +35,7 @@ class HandoverSignatureService
     public const ROLES = [
         HandoverSignature::ROLE_GIVER,
         HandoverSignature::ROLE_RECEIVER,
+        HandoverSignature::ROLE_OFFICER,
     ];
 
     /**
