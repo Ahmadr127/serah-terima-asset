@@ -28,12 +28,12 @@ class DatabaseSeeder extends Seeder
             return;
         }
 
-        // Profil akses admin darurat (fallback lokal bila db_user tidak tersedia).
+        // Profil akses admin darurat (fallback lokal bila SSO tidak tersedia).
         // firstOrCreate: jangan menimpa role/password profil yang sudah ada.
         User::query()->firstOrCreate(
             ['username' => 'admin'],
             [
-                'db_user_id' => 1,
+                'name' => 'Administrator',
                 'role_id' => $adminRole->id,
                 'is_active' => true,
                 'must_change_password' => true,
