@@ -92,9 +92,9 @@
 
                 <div>
                     <label for="password" class="block text-sm font-medium text-gray-700">Password Baru</label>
-                    <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password"
+                    <input type="password" name="password" id="password" required minlength="6" autocomplete="new-password"
                         class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500">
-                    <p class="mt-1 text-xs text-gray-500">Minimal 8 karakter.</p>
+                    <p class="mt-1 text-xs text-gray-500">Minimal 6 karakter.</p>
                     @error('password')
                         <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
                     @enderror
@@ -102,7 +102,7 @@
 
                 <div>
                     <label for="password_confirmation" class="block text-sm font-medium text-gray-700">Konfirmasi Password Baru</label>
-                    <input type="password" name="password_confirmation" id="password_confirmation" required minlength="8" autocomplete="new-password"
+                    <input type="password" name="password_confirmation" id="password_confirmation" required minlength="6" autocomplete="new-password"
                         class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500">
                 </div>
 

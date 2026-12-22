@@ -12,7 +12,7 @@ use App\Services\SsoPasswordService;
 use Illuminate\Http\Request;
 
 /**
- * Pengguna lokal — CRUD pengguna + pengaturan akses (role, departemen, status).
+ * Pengguna lokal â€” CRUD pengguna + pengaturan akses (role, departemen, status).
  *
  * Identitas (nama/NIK/email/username) bersumber dari SSO main-sso dan
  * disinkronkan lewat `sso:sync`; password hanya lewat SSO (K2).
@@ -56,7 +56,7 @@ class UserController extends Controller
         $message = 'Pengguna berhasil dibuat. Identitas akan tertaut ke SSO setelah sso:sync berjalan.';
 
         if (! config('services.sso.sync_enabled')) {
-            $message .= ' Sinkronisasi SSO nonaktif — jalankan sso:sync manual.';
+            $message .= ' Sinkronisasi SSO nonaktif â€” jalankan sso:sync manual.';
         }
 
         return redirect()->route('users.index')->with('success', $message);
@@ -102,7 +102,7 @@ class UserController extends Controller
     public function resetPassword(Request $request, User $user)
     {
         $data = $request->validate([
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'password' => ['required', 'string', 'min:6', 'confirmed'],
         ]);
 
         $result = $this->passwords->reset($user, $data['password']);

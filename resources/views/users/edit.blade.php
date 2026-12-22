@@ -109,7 +109,7 @@
                 @csrf
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
                     <div>
-                        <x-input name="password" type="password" label="Password Baru" required placeholder="Minimal 8 karakter" />
+                        <x-input name="password" type="password" label="Password Baru" required placeholder="Minimal 6 karakter" />
                     </div>
                     <div>
                         <x-input name="password_confirmation" type="password" label="Konfirmasi Password Baru" required placeholder="Ulangi password baru" />
