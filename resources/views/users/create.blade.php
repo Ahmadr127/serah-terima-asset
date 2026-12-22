@@ -13,13 +13,6 @@
             </a>
         </x-slot>
 
-        <div class="mx-4 mt-4 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
-            <i class="bi bi-info-circle"></i>
-            <strong>Password tidak diisi di sini.</strong> Setelah akun tertaut ke SSO (kolom <code class="font-mono">sso_id</code> terisi
-            lewat <code class="font-mono">sso:sync</code>), admin dapat menetapkan password awal dari halaman Atur Akses pengguna
-            (memakai endpoint reset password SSO).
-        </div>
-
         <form action="{{ route('users.store') }}" method="POST">
             @csrf
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4">
