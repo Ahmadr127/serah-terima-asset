@@ -35,22 +35,7 @@ return [
         ],
     ],
 
-    // Database sumber user & unit (aplikasi sistem-user).
-    'db_user' => [
-        'enabled' => (bool) env('DB_USER_ENABLED', true),
-        // Autentikasi aplikasi memakai kredensial db_user.users.
-        'auth' => (bool) env('DB_USER_AUTH', true),
-        // Role awal untuk akun db_user yang belum punya profil akses lokal.
-        // Kosongkan untuk menolak login sampai admin menautkan akunnya.
-        'default_role' => env('DB_USER_DEFAULT_ROLE', 'STAFF'),
-        // Username db_user yang otomatis mendapat role admin saat provisioning.
-        'admin_usernames' => array_values(array_filter(array_map(
-            'trim',
-            explode(',', (string) env('DB_USER_ADMIN_USERNAMES', 'admin'))
-        ))),
-        // Buat profil akses otomatis saat login pertama.
-        'auto_provision' => (bool) env('DB_USER_AUTO_PROVISION', true),
-    ],
+    // (db_user dihapus: master user/departemen diambil dari SSO main-sso)
 
     // API master aset (aplikasi assets_rs).
     'assets_api' => [
@@ -68,6 +53,16 @@ return [
         // Kosongkan untuk mengakses semua tipe aset.
         'asset_type' => (string) env('ASSETS_API_ASSET_TYPE', ''),
         'asset_type_name' => (string) env('ASSETS_API_ASSET_TYPE_NAME', 'Semua Aset'),
+    ],
+
+    // SSO main-sso (OAuth2 Authorization Code + sync reconcile)
+    'sso' => [
+        'base_url' => env('SSO_BASE_URL', 'http://127.0.0.1:8000'),
+        'client_id' => env('SSO_CLIENT_ID'),
+        'client_secret' => env('SSO_CLIENT_SECRET'),
+        'redirect_uri' => env('SSO_REDIRECT_URI'),
+        'sync_enabled' => (bool) env('SSO_SYNC_ENABLED', false),
+        'default_role' => env('SSO_DEFAULT_ROLE', 'user'),
     ],
 
 ];

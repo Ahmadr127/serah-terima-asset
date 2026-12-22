@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
-use App\Services\Auth\DbUserAuthenticator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -11,8 +10,6 @@ use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
-    public function __construct(private readonly DbUserAuthenticator $authenticator) {}
-
     public function showLogin()
     {
         return view('auth.login');
@@ -31,36 +28,38 @@ class AuthController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
 
-        // Mode utama: autentikasi ke db_user (sistem-user), dengan fallback
-        // ke hash lokal bila db_user tidak tersedia.
-        if ($this->authenticator->enabled()) {
-            $result = $this->authenticator->attempt(
-                (string) $request->input('login'),
-                (string) $request->input('password')
-            );
+        $login = (string) $request->input('login');
+        $user = User::query()
+            ->where('username', $login)
+            ->orWhere('email', $login)
+            ->first();
 
-            if (! $result['user']) {
-                return back()->withErrors(['login' => $result['error'] ?? 'Login gagal.'])->withInput();
-            }
-
-            Auth::login($result['user']);
-            $request->session()->regenerate();
-
-            return redirect()->intended('/dashboard');
+        if (! $user) {
+            return back()->withErrors(['login' => 'Username/email atau password salah.'])->withInput();
         }
 
-        // Mode lokal (DB_USER_AUTH=false): hanya username (email tidak disimpan lokal).
-        $user = User::where('username', $request->login)->first();
-
-        if (! $user || ! Hash::check($request->password, (string) $user->password)) {
-            return back()->withErrors([
-                'login' => 'Username atau password salah.',
-            ])->withInput();
-        }
-
-        if (isset($user->is_active) && ! $user->is_active) {
+        if (! $user->is_active) {
             return back()->withErrors(['login' => 'Akun Anda tidak aktif. Hubungi Administrator.'])->withInput();
         }
+
+        if ($user->isLocked()) {
+            return back()->withErrors(['login' => 'Akun terkunci sementara. Coba lagi nanti.'])->withInput();
+        }
+
+        if (! Hash::check((string) $request->input('password'), (string) $user->password)) {
+            $user->forceFill([
+                'failed_attempts' => (int) $user->failed_attempts + 1,
+                'locked_until' => ((int) $user->failed_attempts + 1) >= 5 ? now()->addMinutes(15) : $user->locked_until,
+            ])->save();
+
+            return back()->withErrors(['login' => 'Username/email atau password salah.'])->withInput();
+        }
+
+        $user->forceFill([
+            'failed_attempts' => 0,
+            'locked_until' => null,
+            'last_login_at' => now(),
+        ])->save();
 
         Auth::login($user);
         $request->session()->regenerate();

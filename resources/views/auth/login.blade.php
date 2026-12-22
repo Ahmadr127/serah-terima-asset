@@ -195,6 +195,11 @@
                     Masuk
                 </button>
 
+                <a href="{{ route('auth.sso.redirect') }}" class="login-btn" style="margin-top:10px;display:inline-flex;justify-content:center;text-decoration:none;background:#0f766e;">
+                    <i class="ri-shield-keyhole-line"></i>
+                    Login via SSO
+                </a>
+
                 
             </form>
         </div>

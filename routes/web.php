@@ -8,8 +8,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AssetHandoverController;
-use App\Http\Controllers\DirectoryUserController;
-use App\Http\Controllers\UnitDirectoryController;
+use App\Http\Controllers\SsoAuthController;
 
 /*
 |--------------------------------------------------------------------------
@@ -27,10 +26,16 @@ Route::get('/', function () {
 });
 
 // Authentication routes
-// Registrasi mandiri dihapus: akun hanya dibuat di db_user (sistem-user).
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login']);
+});
+
+// SSO (main-sso)
+Route::middleware('web')->group(function () {
+    Route::get('/auth/sso/redirect', [SsoAuthController::class, 'redirect'])->name('auth.sso.redirect');
+    Route::get('/auth/sso/callback', [SsoAuthController::class, 'callback'])->name('auth.sso.callback');
+    Route::get('/auth/sso-callback', [SsoAuthController::class, 'callback']); // alias redirect URI
 });
 
 // Protected routes
@@ -92,23 +97,6 @@ Route::middleware('auth')->group(function () {
         Route::get('assets/{asset}', [AssetController::class, 'show'])->name('assets.show')->whereNumber('asset');
     });
 
-    // Direktori pengguna (sumber & tujuan tulis: db_user.users).
-    // CRUD identitas dibatasi permission manage_users; pembacaan cukup
-    // view_directory. `units` adalah satu-satunya halaman unit; mirror
-    // organization_units dipakai internal (sinkron via `db-user:sync-units`).
-    Route::middleware('permission:manage_users')->group(function () {
-        Route::get('directory-users/create', [DirectoryUserController::class, 'create'])->name('directory-users.create');
-        Route::post('directory-users', [DirectoryUserController::class, 'store'])->name('directory-users.store');
-        Route::get('directory-users/{directoryUser}/edit', [DirectoryUserController::class, 'edit'])->name('directory-users.edit')->whereNumber('directoryUser');
-        Route::put('directory-users/{directoryUser}', [DirectoryUserController::class, 'update'])->name('directory-users.update')->whereNumber('directoryUser');
-        Route::delete('directory-users/{directoryUser}', [DirectoryUserController::class, 'destroy'])->name('directory-users.destroy')->whereNumber('directoryUser');
-    });
-
-    Route::middleware('permission:view_directory')->group(function () {
-        Route::get('directory-users', [DirectoryUserController::class, 'index'])->name('directory-users.index');
-        Route::get('directory-users/{directoryUser}', [DirectoryUserController::class, 'show'])->name('directory-users.show')->whereNumber('directoryUser');
-        Route::get('units', [UnitDirectoryController::class, 'index'])->name('units.index');
-        Route::get('units/{unit}', [UnitDirectoryController::class, 'show'])->name('units.show')->whereNumber('unit');
-    });
+    // (Dihapus) directory-users/units db_user: master user/departemen akan diambil dari SSO.
 
 });
