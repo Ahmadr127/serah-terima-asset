@@ -1,4 +1,4 @@
-@extends('layouts.app')
+﻿@extends('layouts.app')
 
 @section('title', 'Dashboard')
 
@@ -40,11 +40,11 @@
             @endif
 
             @if($user->hasPermission('view_directory'))
-            <a href="{{ route('directory-users.index') }}" class="flex items-center p-3 bg-emerald-500/5 hover:bg-emerald-500/10 rounded-lg transition-colors">
+            <a href="{{ route('users.index') }}" class="flex items-center p-3 bg-emerald-500/5 hover:bg-emerald-500/10 rounded-lg transition-colors">
                 <div class="w-9 h-9 bg-emerald-500 rounded-lg flex items-center justify-center mr-3 text-white flex-shrink-0 shadow-sm"><i class="bi bi-people-fill"></i></div>
                 <div class="min-w-0">
                     <div class="font-semibold text-sp-navy">Pengguna &amp; Unit</div>
-                    <div class="text-xs text-emerald-600">Direktori PIC dari db_user</div>
+                    <div class="text-xs text-emerald-600">Manajemen pengguna lokal/SSO</div>
                 </div>
             </a>
             @endif
@@ -140,7 +140,7 @@
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-2.5 font-mono text-xs whitespace-nowrap">{{ $row['document_number'] }}</td>
                     <td class="px-4 py-2.5 text-xs whitespace-nowrap">
-                        {{ !empty($row['handover_date']) ? \Carbon\Carbon::parse($row['handover_date'])->format('d/m/Y') : '—' }}
+                        {{ !empty($row['handover_date']) ? \Carbon\Carbon::parse($row['handover_date'])->format('d/m/Y') : 'â€”' }}
                     </td>
                     <td class="px-4 py-2.5">
                         <div class="font-semibold text-gray-800">{{ $row['asset_name'] }}</div>
@@ -162,3 +162,4 @@
     </x-card>
 </div>
 @endsection
+

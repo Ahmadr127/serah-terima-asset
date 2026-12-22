@@ -19,10 +19,11 @@ class RolePermissionSeeder extends Seeder
         $permissions = [
             ['name' => 'manage_roles', 'display_name' => 'Kelola Roles', 'description' => 'Mengelola roles dan permissions'],
             ['name' => 'view_dashboard', 'display_name' => 'Lihat Dashboard', 'description' => 'Melihat halaman dashboard'],
-            ['name' => 'manage_users', 'display_name' => 'Kelola Pengguna', 'description' => 'Mengelola pengguna db_user serta role dan status aktif profil akses'],
+            ['name' => 'manage_users', 'display_name' => 'Kelola Pengguna', 'description' => 'Mengelola pengguna lokal serta role, departemen, dan status aktif'],
+            ['name' => 'manage_departments', 'display_name' => 'Kelola Departemen', 'description' => 'Mengelola master departemen lokal (tambah/ubah/hapus)'],
             ['name' => 'view_activity_logs', 'display_name' => 'Lihat Audit Log', 'description' => 'Melihat audit log'],
             ['name' => 'view_assets', 'display_name' => 'Lihat Aset', 'description' => 'Melihat daftar aset dari assets_rs'],
-            ['name' => 'view_directory', 'display_name' => 'Lihat Direktori', 'description' => 'Melihat daftar pengguna dan unit dari db_user'],
+            ['name' => 'view_directory', 'display_name' => 'Lihat Direktori', 'description' => 'Melihat daftar pengguna dan unit'],
             ['name' => 'manage_handovers', 'display_name' => 'Kelola Serah Terima Aset', 'description' => 'Membuat dan melihat dokumen serah terima aset'],
         ];
 

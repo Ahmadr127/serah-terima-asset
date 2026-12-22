@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DepartmentController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\RoleController;
 use App\Http\Controllers\ActivityLogController;
@@ -45,13 +46,23 @@ Route::middleware('auth')->group(function () {
     
     // Profile routes
     Route::get('/profile', [App\Http\Controllers\ProfileController::class, 'index'])->name('profile.index');
+    Route::put('/profile/password', [App\Http\Controllers\ProfileController::class, 'updatePassword'])->name('profile.password.update');
 
-    // Akses Pengguna: PENGATURAN ROLE saja.
-    // Identitas user tidak dikelola di sini — master user ada di db_user.
+    // Akses Pengguna: role, departemen, status aktif, dan CRUD pengguna lokal.
+    // Identitas (nama/NIK/email/username) bersumber dari SSO main-sso.
     Route::middleware('permission:manage_users')->group(function () {
         Route::get('users', [UserController::class, 'index'])->name('users.index');
+        Route::get('users/create', [UserController::class, 'create'])->name('users.create');
+        Route::post('users', [UserController::class, 'store'])->name('users.store');
         Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
         Route::put('users/{user}', [UserController::class, 'update'])->name('users.update');
+        Route::delete('users/{user}', [UserController::class, 'destroy'])->name('users.destroy');
+        Route::post('users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.password.reset');
+    });
+
+    // Master departemen lokal
+    Route::middleware('permission:manage_departments')->group(function () {
+        Route::resource('departments', DepartmentController::class)->except(['show']);
     });
 
     // Audit Log routes

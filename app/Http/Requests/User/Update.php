@@ -6,10 +6,10 @@ use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 /**
- * Update AKSES pengguna: hanya role & status aktif.
+ * Update AKSES pengguna: role, departemen, dan status aktif.
  *
- * Identitas (nama/NIP/email/username/password) tidak bisa disunting di sini
- * karena bersumber dari db_user.
+ * Identitas (nama/NIK/email/username) dan password tidak disunting di sini:
+ * identitas bersumber dari SSO main-sso, password hanya lewat SSO (K2).
  */
 class Update extends FormRequest
 {
@@ -25,6 +25,7 @@ class Update extends FormRequest
     {
         return [
             'role_id' => ['required', 'integer', Rule::exists('roles', 'id')],
+            'department_id' => ['nullable', 'integer', Rule::exists('departments', 'id')],
             'is_active' => ['required', 'boolean'],
         ];
     }
@@ -37,6 +38,7 @@ class Update extends FormRequest
         return [
             'role_id.required' => 'Role wajib dipilih.',
             'role_id.exists' => 'Role tidak ditemukan.',
+            'department_id.exists' => 'Departemen tidak ditemukan.',
             'is_active.required' => 'Status aktif wajib dipilih.',
         ];
     }

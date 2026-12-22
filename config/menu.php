@@ -57,29 +57,22 @@ return [
             [
                 'label' => 'Pengguna',
                 'icon' => 'bi-people-fill',
-                'route' => 'directory-users.index',
-                'route_pattern' => 'directory-users.*',
-                'permission' => 'view_directory',
+                'route' => 'users.index',
+                'route_pattern' => 'users.*',
+                'permission' => 'manage_users',
             ],
             [
-                'label' => 'Unit',
-                'icon' => 'bi-buildings-fill',
-                'route' => 'units.index',
-                'route_pattern' => 'units.*',
-                'permission' => 'view_directory',
+                'label' => 'Departemen',
+                'icon' => 'bi-diagram-3-fill',
+                'route' => 'departments.index',
+                'route_pattern' => 'departments.*',
+                'permission' => 'manage_departments',
             ],
         ],
     ],
     [
         'title' => 'Pengaturan',
         'menus' => [
-            [
-                'label' => 'Akses Pengguna',
-                'icon' => 'bi-person-fill-gear',
-                'route' => 'users.index',
-                'route_pattern' => 'users.*',
-                'permission' => 'manage_users',
-            ],
             [
                 'label' => 'Roles',
                 'icon' => 'bi-person-fill-check',
@@ -102,3 +95,5 @@ return [
         ],
     ],
 ];
+
+

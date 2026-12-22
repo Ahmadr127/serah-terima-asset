@@ -69,11 +69,56 @@
 
             </div>
         </div>
-        
+
+        <div class="mt-8 bg-white border border-gray-200 rounded-lg p-6">
+            <h3 class="text-lg font-semibold text-gray-900">Ubah Password</h3>
+            <p class="text-sm text-gray-500 mt-1 mb-4">
+                Password diverifikasi dan disimpan di <strong>Main SSO</strong>, lalu otomatis berlaku di seluruh
+                aplikasi yang terhubung.
+            </p>
+
+            <form action="{{ route('profile.password.update') }}" method="POST" class="max-w-xl space-y-4">
+                @csrf
+                @method('PUT')
+
+                <div>
+                    <label for="current_password" class="block text-sm font-medium text-gray-700">Password Saat Ini</label>
+                    <input type="password" name="current_password" id="current_password" required autocomplete="current-password"
+                        class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    @error('current_password')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="password" class="block text-sm font-medium text-gray-700">Password Baru</label>
+                    <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password"
+                        class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500">
+                    <p class="mt-1 text-xs text-gray-500">Minimal 8 karakter.</p>
+                    @error('password')
+                        <p class="mt-1 text-xs text-red-600">{{ $message }}</p>
+                    @enderror
+                </div>
+
+                <div>
+                    <label for="password_confirmation" class="block text-sm font-medium text-gray-700">Konfirmasi Password Baru</label>
+                    <input type="password" name="password_confirmation" id="password_confirmation" required minlength="8" autocomplete="new-password"
+                        class="mt-1 w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:ring-blue-500">
+                </div>
+
+                <div class="pt-2">
+                    <button type="submit"
+                        class="inline-flex items-center px-4 py-2 rounded-md bg-blue-600 text-sm font-semibold text-white hover:bg-blue-700">
+                        Simpan Password
+                    </button>
+                </div>
+            </form>
+        </div>
+
         <div class="mt-8">
             <p class="text-sm text-gray-500">
                 <i class="fas fa-info-circle mr-1"></i> Data identitas (nama, NIP, email, unit) bersumber dari aplikasi
-                <strong>sistem-user (db_user)</strong> dan tidak dapat diubah dari sini. Hubungi admin sistem-user untuk
+                <strong>main-sso</strong> dan tidak dapat diubah dari sini. Hubungi admin SSO untuk
                 perubahan data. Role &amp; status aktif diatur admin melalui menu <strong>Pengaturan &rsaquo; Akses Pengguna</strong>.
             </p>
         </div>

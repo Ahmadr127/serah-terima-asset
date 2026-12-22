@@ -5,10 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\HandoverOfficer;
 use App\Models\HandoverSignature;
 use App\Services\HandoverPdfService;
+use App\Models\User;
 use App\Services\HandoverSignatureService;
 use App\Services\Integration\AssetsApiClient;
 use App\Services\Integration\AssetsApiException;
-use App\Services\Integration\DbUserService;
 use App\Services\Integration\InventoryService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -22,7 +22,6 @@ class AssetHandoverController extends Controller
 {
     public function __construct(
         private readonly AssetsApiClient $api,
-        private readonly DbUserService $dbUsers,
         private readonly InventoryService $inventory,
         private readonly HandoverSignatureService $signatures,
     ) {}
@@ -88,7 +87,7 @@ class AssetHandoverController extends Controller
         return $users->map(function ($u) {
             $uid = $u->id ?? null;
             $label = $u->nama_lengkap ?? $u->name ?? $u->username ?? 'User #'.$uid;
-            $extra = trim(($u->nip ?? '').(($u->nip && ($u->nama_unit ?? null)) ? ' · ' : '').($u->nama_unit ?? ''));
+            $extra = trim(($u->nip ?? '').(($u->nip && ($u->nama_unit ?? null)) ? ' Â· ' : '').($u->nama_unit ?? ''));
 
             return [
                 'value' => $uid,
@@ -106,7 +105,14 @@ class AssetHandoverController extends Controller
         $users = collect();
         $usersError = null;
         try {
-            $users = $this->dbUsers->allUsers();
+            $users = User::query()->with('department')->orderBy('name')->get()->map(fn($u) => (object)[
+                'id' => $u->id,
+                'nama_lengkap' => $u->name ?: $u->username,
+                'nip' => $u->nik,
+                'username' => $u->username,
+                'email' => $u->email,
+                'nama_unit' => $u->department?->name,
+            ]);
         } catch (\Throwable $e) {
             $usersError = $e->getMessage();
         }
@@ -159,7 +165,14 @@ class AssetHandoverController extends Controller
         $users = collect();
         $usersError = null;
         try {
-            $users = $this->dbUsers->allUsers();
+            $users = User::query()->with('department')->orderBy('name')->get()->map(fn($u) => (object)[
+                'id' => $u->id,
+                'nama_lengkap' => $u->name ?: $u->username,
+                'nip' => $u->nik,
+                'username' => $u->username,
+                'email' => $u->email,
+                'nama_unit' => $u->department?->name,
+            ]);
         } catch (\Throwable $e) {
             $usersError = $e->getMessage();
         }
@@ -215,13 +228,13 @@ class AssetHandoverController extends Controller
         $data = collect($result['assets']->items())->map(function ($a) {
             $a = is_array($a) ? (object) $a : $a;
             $extId = $a->external_id ?? null;
-            $code = $a->asset_code ?? '—';
-            $name = $a->asset_name ?? '—';
-            $pic = $a->pic_name ?? '—';
+            $code = $a->asset_code ?? 'â€”';
+            $name = $a->asset_name ?? 'â€”';
+            $pic = $a->pic_name ?? 'â€”';
 
             return [
                 'value' => (string) $extId,
-                'label' => $code.' — '.$name.' (PIC: '.$pic.')',
+                'label' => $code.' â€” '.$name.' (PIC: '.$pic.')',
                 'name' => $name,
                 'code' => $code,
                 'pic' => $pic,
@@ -323,7 +336,7 @@ class AssetHandoverController extends Controller
         }
 
         // Simpan TTD PIC lama dan PIC baru. Dokumen sudah tersimpan di
-        // assets_rs, jadi kegagalan di sini TIDAK membatalkan dokumen — hanya
+        // assets_rs, jadi kegagalan di sini TIDAK membatalkan dokumen â€” hanya
         // diberi peringatan.
         $signatureWarnings = [];
         if ($handoverId) {
@@ -409,14 +422,14 @@ class AssetHandoverController extends Controller
      */
     private function signerFromOfficer(int $dbUserId, int $assetExternalId): array
     {
-        $profile = $this->dbUsers->find($dbUserId);
+        $profile = User::with('department')->find($dbUserId);
 
         return [
             'asset_external_id' => $assetExternalId,
             'signer_user_id' => $profile->id ?? $dbUserId,
-            'signer_name' => (string) ($profile->nama_lengkap ?? ''),
-            'signer_nip' => $profile->nip ?? null,
-            'signer_unit' => $profile->nama_unit ?? null,
+            'signer_name' => (string) ($profile->name ?? $profile?->username ?? ''),
+            'signer_nip' => $profile->nik ?? null,
+            'signer_unit' => $profile?->department?->name,
         ];
     }
 
@@ -428,19 +441,19 @@ class AssetHandoverController extends Controller
      */
     private function saveOfficer(int $handoverId, int $dbUserId): void
     {
-        $profile = $this->dbUsers->find($dbUserId);
+        $profile = User::with('department')->find($dbUserId);
 
         if (! $profile) {
-            throw new \RuntimeException('User db_user #'.$dbUserId.' tidak ditemukan.');
+            throw new \RuntimeException('User #'.$dbUserId.' tidak ditemukan.');
         }
 
         HandoverOfficer::updateOrCreate(
             ['handover_external_id' => $handoverId],
             [
-                'db_user_id' => (int) ($profile->id ?? $dbUserId),
-                'name' => (string) ($profile->nama_lengkap ?? ''),
-                'nip' => $profile->nip ?? null,
-                'unit' => $profile->nama_unit ?? null,
+                'db_user_id' => (int) $profile->id,
+                'name' => (string) ($profile->name ?? $profile->username ?? ''),
+                'nip' => $profile->nik,
+                'unit' => $profile->department?->name,
                 'created_by' => Auth::id(),
             ]
         );
@@ -611,7 +624,7 @@ class AssetHandoverController extends Controller
      * Mode:
      * - `download` (default): berkas diunduh (tombol Export PDF).
      * - `inline`: berkas ditampilkan di tab baru sehingga bisa langsung
-     *   dicetak lewat viewer PDF browser (tombol Cetak) — bukan mencetak
+     *   dicetak lewat viewer PDF browser (tombol Cetak) â€” bukan mencetak
      *   HTML halaman aplikasi.
      */
     public function exportPdf(Request $request, int $handover, HandoverPdfService $pdfService)
@@ -661,3 +674,6 @@ class AssetHandoverController extends Controller
         ]);
     }
 }
+
+
+
